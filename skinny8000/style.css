@@ -1,0 +1,1443 @@
+/* ======================================= */
+/* 1. DESIGN SYSTEM & FONDATIONS
+/* ======================================= */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+
+:root {
+    /* Palette par défaut: "Bleu Marine" */
+    --color-bg: #0b1220;
+    --color-card: #1a202c;
+    --color-text: #e6e6e6;
+    --color-text-muted: #a0a0a0;
+    --color-primary: #0074d9;
+    --color-success: #2ecc40;
+    --color-danger: #dc3545;
+    --color-border: #2a313e;
+
+    /* Typographie */
+    --font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+
+    /* UI Kit */
+    --radius-m: 8px;
+    --radius-l: 12px;
+    --shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+    --button-height: 52px;
+}
+
+/* Thème Charbon Sombre */
+body.theme-charbon {
+    --color-bg: #080808;
+    --color-card: #181818;
+    --color-text: #e6e6e6;
+    --color-text-muted: #a0a0a0;
+    --color-border: #222222;
+    --shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+}
+
+/* Thème Clair */
+body.theme-light {
+    --color-bg: #f4f7f6;
+    --color-card: #ffffff;
+    --color-text: #111111;
+    --color-text-muted: #555555;
+    --color-border: #e0e0e0;
+    --shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+
+    /* Ajustements spécifiques au thème clair */
+    --color-success: #28a745;
+
+    --login-apple-bg: #000;
+    --login-apple-hover: #333;
+    --secondary-btn-bg: #e9ecef;
+    --secondary-btn-hover: #d6dbe0;
+    --secondary-btn-text: #111;
+}
+
+
+/* Reset et Base */
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: var(--font-family);
+    font-size: 16px;
+    line-height: 1.6;
+    background-color: var(--color-bg);
+    color: var(--color-text);
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    transition: background-color 0.2s, color 0.2s;
+}
+
+/* Règle pour cacher les objectifs de performance */
+body.goal-hidden .performance-goal {
+    display: none;
+}
+
+/* Typographie */
+h1,
+h2,
+h3,
+h4 {
+    color: var(--color-text);
+    font-weight: 700;
+    margin-bottom: 15px;
+}
+
+h1 {
+    font-size: 1.8em;
+    padding-left: 70px;
+    /* Décalage à droite pour éviter le bouton */
+    padding-top: 10px;
+    /* Espace minime en haut */
+    margin-bottom: 5px;
+    /* Réduit pour rapprocher la description */
+}
+
+h2 {
+    font-size: 1.5em;
+}
+
+h3 {
+    font-size: 1.25em;
+}
+
+h4 {
+    font-size: 1.1em;
+}
+
+/* Masque le H1 statique UNIQUEMENT sur la page de saisie */
+#log-session>h1 {
+    display: none;
+}
+
+/* Titre visible de l'étape/page */
+#log-session-title,
+.view-description {
+    color: var(--color-text-muted);
+    font-weight: 400;
+    font-size: 1.1em;
+    margin-bottom: 20px;
+
+    /* Décalage à droite pour éviter le bouton */
+    padding-left: 70px;
+    margin-top: 0;
+    /* Rapprocher du h1 */
+}
+
+/* Spécificité pour le titre de la session (qui n'a pas de h1) */
+#log-session-title {
+    margin-top: -10px;
+    /* Rétablit sa marge négative */
+    padding-top: 10px;
+    /* Ajoute le même espace que le h1 */
+}
+
+.chart-description {
+    font-size: 0.9em;
+    color: var(--color-text-muted);
+    margin-top: -10px;
+    margin-bottom: 15px;
+}
+
+.empty-state {
+    color: var(--color-text-muted);
+    font-style: italic;
+    font-size: 0.9em;
+    padding: 10px 0;
+}
+
+hr {
+    border: 0;
+    height: 1px;
+    background-color: var(--color-border);
+    margin: 25px 0;
+}
+
+/* CALENDAR STYLES */
+.calendar-grid {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 5px;
+    margin-top: 15px;
+}
+
+.calendar-day {
+    aspect-ratio: 1;
+    /* Square cells */
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-m);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    padding-top: 5px;
+    font-size: 0.8em;
+    position: relative;
+    background-color: var(--color-bg);
+}
+
+.calendar-day.today {
+    border-color: var(--color-primary);
+    background-color: rgba(0, 116, 217, 0.1);
+}
+
+.calendar-day-number {
+    font-weight: bold;
+    color: var(--color-text-muted);
+}
+
+.session-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    margin-top: 4px;
+}
+
+.session-workout {
+    background-color: var(--color-success);
+}
+
+.session-rest {
+    background-color: var(--color-primary);
+}
+
+/* ======================================= */
+/* Styles de l'écran de connexion
+/* ======================================= */
+#login {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    padding: 20px;
+}
+
+.login-card {
+    background-color: var(--color-card);
+    padding: 30px;
+    border-radius: var(--radius-l);
+    box-shadow: var(--shadow);
+    text-align: center;
+    width: 100%;
+    max-width: 400px;
+}
+
+.login-card h1 {
+    padding: 0;
+    /* Annule le décalage du h1 standard */
+    margin-bottom: 10px;
+    font-size: 1.5em;
+}
+
+.login-card p {
+    color: var(--color-text-muted);
+    margin-bottom: 25px;
+}
+
+#login-google-btn {
+    width: 100%;
+}
+
+/* Style pour le bouton Apple */
+#login-apple-btn {
+    background-color: var(--login-apple-bg, #000000);
+    color: #ffffff;
+    border: 1px solid #333;
+    margin-top: 10px;
+    /* Espace entre les deux boutons */
+}
+
+#login-apple-btn:hover {
+    background-color: var(--login-apple-hover, #333333);
+}
+
+
+/* ======================================= */
+/* 2. NAVIGATION (SIDEBAR & HAMBURGER)
+/* ======================================= */
+#sidebar {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: -280px;
+    /* Caché par défaut */
+    width: 280px;
+    background-color: var(--color-card);
+    color: var(--color-text);
+    transition: left 0.3s ease-in-out;
+    z-index: 100;
+    box-shadow: var(--shadow);
+    border-right: 1px solid var(--color-border);
+}
+
+#sidebar.open {
+    left: 0;
+}
+
+#sidebar h2 {
+    color: var(--color-text);
+    text-align: left;
+    padding: 25px 20px 10px;
+    margin-bottom: 10px;
+    font-size: 1.3em;
+    border-bottom: 1px solid var(--color-border);
+}
+
+#sidebar nav ul {
+    list-style: none;
+}
+
+/* Liens principaux */
+#sidebar nav ul li a {
+    display: block;
+    padding: 16px 20px;
+    color: var(--color-text);
+    text-decoration: none;
+    transition: background-color 0.2s;
+    font-weight: 600;
+    font-size: 1.1em;
+}
+
+#sidebar nav ul li a:hover {
+    background-color: rgba(255, 255, 255, 0.05);
+}
+
+#sidebar nav ul li a.active {
+    background-color: var(--color-primary);
+    color: white;
+}
+
+.nav-separator {
+    height: 1px;
+    background-color: var(--color-border);
+    margin: 10px 20px;
+}
+
+/* Bouton "Créer" (accentué) */
+.create-template-btn {
+    color: var(--color-success) !important;
+}
+
+.create-template-btn:hover {
+    background-color: rgba(46, 204, 64, 0.1) !important;
+}
+
+/* Style pour le bouton de déconnexion */
+#logout-btn.danger-link {
+    color: var(--color-danger) !important;
+    font-weight: bold;
+}
+
+#logout-btn.danger-link:hover {
+    background-color: rgba(220, 53, 69, 0.1) !important;
+}
+
+
+/* Bouton Menu (Hamburger) */
+#menu-toggle {
+    position: fixed;
+    top: 10px;
+    /* Un peu plus haut */
+    left: 10px;
+    /* Un peu plus à gauche */
+    z-index: 101;
+
+    /* On retire le style "Boite" */
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    color: var(--color-text-muted);
+    /* Couleur plus douce */
+
+    width: 44px;
+    /* Taille standard tactile minimum */
+    height: 44px;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0.6;
+    /* Semi-transparent par défaut */
+    transition: opacity 0.2s, transform 0.3s ease-in-out;
+}
+
+#menu-toggle svg {
+    stroke-width: 2.5;
+    /* On épaissit un peu les traits pour la lisibilité */
+}
+
+/* Devient plus visible quand on clique/touche */
+#menu-toggle:active,
+#menu-toggle:hover {
+    opacity: 1;
+    background-color: rgba(255, 255, 255, 0.05);
+    /* Légère surbrillance */
+    border-radius: 50%;
+    /* Rond */
+}
+
+/* Déplacement du bouton quand le menu est ouvert */
+#menu-toggle.menu-is-open {
+    transform: translateX(280px);
+    opacity: 1;
+    /* Reste visible quand le menu est ouvert */
+    color: var(--color-text);
+}
+
+
+/* ======================================= */
+/* 3. LAYOUT PRINCIPAL & VUES
+/* ======================================= */
+#main-content {
+    /* padding-top réduit pour remonter les titres */
+    padding: 20px 15px 120px 15px;
+    /* Haut | D/G | Bas */
+}
+
+/* Règle pour cacher les vues inactives */
+.view {
+    display: none;
+    /* Caché par JS via .hidden */
+    animation: fadeIn 0.3s ease-in-out;
+}
+
+.view.hidden {
+    display: none;
+}
+
+.view.active {
+    display: block;
+}
+
+@keyframes fadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* ======================================= */
+/* 4. CARTES (Composant principal)
+/* ======================================= */
+.card,
+.exercise-group,
+.template-edit-card,
+.stats-card {
+    background-color: var(--color-card);
+    padding: 20px;
+    margin-bottom: 20px;
+    border-radius: var(--radius-l);
+    box-shadow: var(--shadow);
+    border: 1px solid var(--color-border);
+}
+
+/* La première carte (ex: accueil) ne doit pas être décalée */
+#home #last-session-summary {
+    margin-top: 0;
+}
+
+/* Mais les titres h1 sur la page d'accueil doivent être décalés */
+#home>h1 {
+    padding-left: 70px;
+    padding-top: 10px;
+    margin-bottom: 5px;
+}
+
+
+/* ======================================= */
+/* 5. CHAMPS ET FORMULAIRES
+/* ======================================= */
+
+label {
+    display: block;
+    margin-bottom: 8px;
+    font-weight: 600;
+    font-size: 0.9em;
+    color: var(--color-text-muted);
+}
+
+input[type="text"],
+input[type="number"],
+input[type="date"],
+/* AJOUT */
+select {
+    width: 100%;
+    height: var(--button-height);
+    padding: 0 15px;
+    margin-bottom: 20px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-m);
+    box-sizing: border-box;
+    font-size: 1em;
+    font-family: var(--font-family);
+    background-color: var(--color-bg);
+    /* S'enfonce dans la carte */
+    color: var(--color-text);
+}
+
+/* AJOUT: Style pour les champs date/heure en thème clair */
+body.theme-light input[type="date"] {
+    color-scheme: light;
+}
+
+/* AJOUT: Style pour les champs date/heure en thème sombre */
+body:not(.theme-light) input[type="date"] {
+    color-scheme: dark;
+}
+
+input[type="text"]:focus,
+input[type="number"]:focus,
+input[type="date"]:focus,
+/* AJOUT */
+select:focus {
+    border-color: var(--color-primary);
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(0, 116, 217, 0.3);
+}
+
+::placeholder {
+    color: #6a717d;
+    opacity: 1;
+}
+
+:-ms-input-placeholder {
+    color: #6a717d;
+}
+
+::-ms-input-placeholder {
+    color: #6a717d;
+}
+
+/* Lignes de Séries (Poids/Reps) */
+.set-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.set-row label {
+    font-weight: bold;
+    font-size: 1em;
+    min-width: 60px;
+    /* "Série 1:" */
+    color: var(--color-text-muted);
+    margin-bottom: 0;
+    /* Annule le margin de label */
+}
+
+.set-row input[type="number"] {
+    margin-bottom: 0;
+    /* Annule le margin du champ */
+    text-align: center;
+}
+
+/* ======================================= */
+/* 6. BOUTONS MODERNES
+/* ======================================= */
+/* ======================================= */
+/* 6. BOUTONS MODERNES
+/* ======================================= */
+button {
+    width: 100%;
+    /* Utilisation de min-height pour permettre au bouton de s'agrandir si le texte est long */
+    min-height: var(--button-height);
+    height: auto;
+
+    padding: 10px 15px;
+    /* Padding latéral pour éviter que le texte touche les bords */
+    border-radius: var(--radius-l);
+
+    /* Typographie ajustée */
+    font-size: 1em;
+    font-weight: 700;
+    line-height: 1.2;
+    /* Interligne serré pour le texte sur plusieurs lignes */
+
+    border: none;
+    cursor: pointer;
+    font-family: var(--font-family);
+    margin-bottom: 10px;
+    transition: background-color 0.2s, transform 0.1s;
+
+    /* Centrage parfait du texte (Flexbox) */
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+}
+
+button:active {
+    transform: scale(0.98);
+}
+
+/* Boutons de base (Actions principales) */
+.primary-btn {
+    background-color: var(--color-primary);
+    color: white;
+}
+
+.primary-btn:hover {
+    background-color: #0056b3;
+}
+
+.success-btn {
+    background-color: var(--color-success);
+    color: var(--color-bg, #0b1220);
+    /* Texte foncé pour contraste */
+}
+
+.success-btn:hover {
+    background-color: #25a230;
+}
+
+.danger-btn {
+    background-color: var(--color-danger);
+    color: white;
+}
+
+.danger-btn:hover {
+    background-color: #c82333;
+}
+
+/* Bouton secondaire (Gris/Neutre) */
+.secondary-btn {
+    background-color: var(--secondary-btn-bg, var(--color-card));
+    border: 1px solid var(--color-border);
+    color: var(--secondary-btn-text, var(--color-text));
+}
+
+.secondary-btn:hover {
+    background-color: var(--secondary-btn-hover, #2a313e);
+}
+
+/* Boutons larges (ex: Accueil) */
+.large-btn {
+    padding: 20px;
+    font-size: 1.2em;
+    min-height: 70px;
+    /* Plus haut pour l'impact visuel */
+}
+
+/* Boutons "inline" ou auto-largeur */
+.template-edit-card .card-actions button,
+.template-exercise-tag button,
+#session-nav-buttons button {
+    width: auto;
+    margin-bottom: 0;
+}
+
+/* Petits boutons carrés (ex: "X" pour supprimer) */
+/* On doit forcer la hauteur ici pour contrer le min-height global */
+.danger-btn.remove-set-btn,
+.danger-btn.remove-exercise-btn,
+.danger-btn.delete-exercise-btn {
+    width: 40px;
+    height: 40px;
+    min-height: 0;
+    /* Important ! */
+    padding: 0;
+    margin: 0;
+    min-width: 40px;
+    font-size: 1.2em;
+    /* Flexbox hérité centre le X */
+}
+
+.template-edit-card .exercise-list li button {
+    width: 30px;
+    height: 30px;
+    min-height: 0;
+    padding: 0;
+    font-size: 0.9em;
+}
+
+/* ======================================= */
+/* 7. VUE: SAISIE DE SÉANCE (STEPPER)
+/* ======================================= */
+
+/* La hauteur ne s'applique QUE si la vue est active */
+#log-session.active {
+    /* Hauteur ajustée au nouveau padding-top (20px) */
+    height: calc(100vh - 20px - 120px);
+    display: flex;
+    flex-direction: column;
+}
+
+/* Le formulaire gère la disposition */
+#session-form {
+    display: flex;
+    flex-direction: column;
+    flex-grow: 1;
+    /* Prend tout l'espace */
+    overflow: hidden;
+    /* Empêche le formulaire de déborder */
+}
+
+/* Conteneur d'exercice (Partie scrollable) */
+#current-exercise-container {
+    flex-grow: 1;
+    /* Prend tout l'espace central */
+    overflow-y: auto;
+    /* Permet de scroller les cartes d'exo */
+    padding: 0 5px;
+    /* Petit padding pour le scroll */
+}
+
+/* Barre de navigation du bas (Fixe) */
+#session-nav-buttons {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background-color: var(--color-bg);
+    border-top: 1px solid var(--color-border);
+
+    /* Positionnement "fixe" au bas de #main-content */
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    padding: 15px;
+    z-index: 10;
+    box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.3);
+}
+
+#session-nav-buttons button {
+    flex-basis: 30%;
+    /* Largeur de base */
+    margin: 0;
+}
+
+#session-nav-buttons .success-btn {
+    width: 100%;
+    /* S'il est seul */
+}
+
+/* ======================================= */
+/* 8. VUE: STEPPER (Composants internes)
+/* ======================================= */
+
+/* Zone "Objectif" */
+.performance-goal {
+    background-color: rgba(46, 204, 64, 0.1);
+    border: 1px solid var(--color-success);
+    padding: 15px;
+    border-radius: var(--radius-m);
+    margin-bottom: 15px;
+    text-align: center;
+}
+
+.performance-goal h4 {
+    margin: 0 0 5px 0;
+    color: var(--color-success);
+    font-size: 1.1em;
+}
+
+.performance-goal p {
+    margin: 0;
+    font-size: 1.3em;
+    font-weight: bold;
+    color: white;
+}
+
+/* Zone "Dernière performance" */
+.previous-performance {
+    background-color: var(--color-bg);
+    /* Plus foncé que la carte */
+    padding: 15px;
+    border-radius: var(--radius-m);
+    margin-bottom: 15px;
+    border: 1px solid var(--color-border);
+}
+
+.perf-comparison .date-label {
+    font-weight: bold;
+    color: var(--color-primary);
+    display: block;
+    margin-bottom: 5px;
+}
+
+.perf-comparison .set-list {
+    list-style: none;
+    padding: 0;
+    margin-top: 10px;
+}
+
+.perf-comparison .set-list li {
+    background-color: var(--color-bg);
+    border: 1px solid var(--color-border);
+    padding: 8px;
+    margin-bottom: 4px;
+    border-radius: 4px;
+    font-size: 0.9em;
+}
+
+.previous-performance p {
+    color: var(--color-text-muted);
+    font-size: 0.9em;
+    font-style: italic;
+}
+
+/* Minuteur (au centre de la barre de nav) */
+#session-timer {
+    flex-grow: 1;
+    text-align: center;
+    cursor: pointer;
+    padding: 10px 0;
+    border-radius: var(--radius-m);
+    transition: all 0.2s;
+}
+
+#session-timer:hover {
+    background-color: var(--color-card);
+}
+
+#session-timer-display {
+    font-size: 1.8em;
+    font-weight: 700;
+    color: var(--color-text-muted);
+    letter-spacing: 1px;
+}
+
+#session-timer-display.running {
+    color: var(--color-success);
+    /* Vert quand il tourne */
+}
+
+
+/* ======================================= */
+/* 9. VUE: SÉLECTION MODÈLE
+/* ======================================= */
+
+#template-selection-list .template-select-btn {
+    width: 100%;
+    background-color: var(--color-card);
+    border: 1px solid var(--color-border);
+    color: var(--color-text);
+    margin-bottom: 15px;
+    text-align: left;
+    padding: 20px;
+    font-size: 1.1em;
+    height: auto;
+    /* Hauteur auto */
+    transition: border-color 0.2s;
+}
+
+#template-selection-list .template-select-btn:hover {
+    border-color: var(--color-primary);
+}
+
+
+/* ======================================= */
+/* 10. VUE: BUILDER DE MODÈLE (Tags)
+/* ======================================= */
+.template-builder-inputs {
+    margin-bottom: 20px;
+}
+
+.template-builder-inputs button {
+    margin-top: 10px;
+}
+
+#template-builder-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 10px;
+}
+
+#template-builder-list .template-exercise-tag {
+    background-color: var(--color-bg);
+    border: 1px solid var(--color-primary);
+    color: var(--color-text);
+    padding: 10px 15px;
+    border-radius: 20px;
+    /* Style "Pill" */
+    display: inline-flex;
+    align-items: center;
+    font-size: 0.9em;
+    font-weight: 600;
+}
+
+#template-builder-list .template-exercise-tag button {
+    background-color: var(--color-danger);
+    color: white;
+    border: none;
+    border-radius: 50%;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    margin: 0 0 0 10px;
+    line-height: 22px;
+    font-size: 1.1em;
+    font-weight: bold;
+}
+
+/* ======================================= */
+/* 11. VUE: HISTORIQUE
+/* ======================================= */
+
+.session-card {
+    border-left: 5px solid var(--color-primary);
+    padding: 20px;
+}
+
+.session-card h2 {
+    /* Date */
+    color: var(--color-text);
+    font-size: 1.3em;
+    margin-bottom: 15px;
+}
+
+.exercise-summary {
+    margin-bottom: 15px;
+}
+
+.exercise-summary h3 {
+    /* Nom de l'exercice */
+    margin: 0 0 5px 0;
+    font-size: 1.15em;
+    color: var(--color-primary);
+}
+
+.exercise-summary p {
+    /* Ressenti */
+    font-size: 0.9em;
+    color: var(--color-text-muted);
+    margin-bottom: 10px;
+}
+
+.set-list {
+    list-style: none;
+    padding: 0;
+    margin: 5px 0;
+}
+
+.set-list li {
+    background-color: var(--color-bg);
+    padding: 10px 12px;
+    margin-bottom: 5px;
+    border-radius: var(--radius-m);
+    font-size: 0.95em;
+    display: flex;
+    justify-content: space-between;
+    border: 1px solid var(--color-border);
+}
+
+.set-list li:last-child {
+    margin-bottom: 0;
+}
+
+/* ======================================= */
+/* 12. VUE: STATISTIQUES (Graphiques)
+/* ======================================= */
+
+.stats-card h3 {
+    color: var(--color-primary);
+    border-bottom: 1px solid var(--color-border);
+    padding-bottom: 10px;
+}
+
+.stats-list {
+    list-style: none;
+    padding: 0;
+    font-size: 1.1em;
+}
+
+.stats-list li {
+    margin-bottom: 10px;
+}
+
+.stats-list strong {
+    color: var(--color-success);
+    font-size: 1.2em;
+    font-weight: 700;
+}
+
+.chart-container {
+    position: relative;
+    width: 100%;
+    height: 300px;
+    margin-top: 20px;
+}
+
+/* ======================================= */
+/* 13. VUE: BASE D'EXERCICES
+/* ======================================= */
+
+#add-exercise-form {
+    margin-bottom: 20px;
+}
+
+#exercise-database-list .muscle-group-heading {
+    color: var(--color-primary);
+    font-size: 1.3em;
+    margin-top: 25px;
+    margin-bottom: 10px;
+    border-bottom: 1px solid var(--color-border);
+    padding-bottom: 5px;
+}
+
+#exercise-database-list .muscle-group-heading:first-of-type {
+    margin-top: 0;
+}
+
+#exercise-database-list .exercise-list-item {
+    background-color: var(--color-bg);
+    padding: 12px 15px;
+    border-radius: var(--radius-m);
+    margin-bottom: 5px;
+    font-size: 0.95em;
+    border: 1px solid var(--color-border);
+
+    /* NOUVEAU: Ajout de Flexbox pour le bouton supprimer */
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+/* NOUVEAU: Style pour le bouton supprimer dans la liste */
+#exercise-database-list .delete-exercise-btn {
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    margin: 0 0 0 10px;
+    flex-shrink: 0;
+    /* Empêche le bouton de rétrécir */
+}
+
+
+/* ======================================= */
+/* 14. VUE: GÉRER LES MODÈLES
+/* ======================================= */
+
+.template-edit-card h2 {
+    /* Titre du modèle */
+    margin-top: 0;
+    color: var(--color-primary);
+    font-size: 1.3em;
+}
+
+.template-edit-card .exercise-list {
+    list-style: none;
+    padding-left: 0;
+}
+
+.template-edit-card .exercise-list li {
+    background-color: var(--color-bg);
+    padding: 10px 12px;
+    margin-bottom: 8px;
+    border-radius: var(--radius-m);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border: 1px solid var(--color-border);
+}
+
+.template-edit-card .exercise-list li span {
+    font-weight: 600;
+}
+
+.template-edit-card .card-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 20px;
+    padding-top: 15px;
+    border-top: 1px solid var(--color-border);
+}
+
+/* Confirmation de suppression */
+.delete-confirm-buttons {
+    border-top: 1px solid var(--color-danger);
+    margin-top: 20px;
+    padding-top: 15px;
+    text-align: center;
+}
+
+.delete-confirm-buttons p {
+    color: var(--color-danger);
+    font-weight: bold;
+    margin-bottom: 15px;
+}
+
+.delete-confirm-buttons button {
+    width: 48%;
+    display: inline-block;
+}
+
+/* ======================================= */
+/* 15. VUE: PARAMÈTRES
+/* ======================================= */
+#theme-selector-container {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.theme-btn {
+    height: auto;
+    padding: 15px;
+    font-size: 1em;
+}
+
+.theme-btn.active {
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 2px var(--color-primary);
+    color: var(--color-primary);
+    font-weight: bold;
+}
+
+/* Sur les écrans plus larges, mettez-les côte à côte */
+@media (min-width: 600px) {
+    #theme-selector-container {
+        flex-direction: row;
+    }
+}
+
+/* Ligne de paramètre (Label + Contrôle) */
+.settings-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 15px 0;
+    border-bottom: 1px solid var(--color-border);
+}
+
+.settings-row:last-child {
+    border-bottom: none;
+}
+
+.settings-row label {
+    margin-bottom: 0;
+    font-size: 1em;
+    color: var(--color-text);
+}
+
+.settings-row select {
+    width: auto;
+    margin-bottom: 0;
+    min-width: 120px;
+}
+
+/* Style pour le Toggle Switch */
+.toggle-switch {
+    position: relative;
+    display: inline-block;
+    width: 50px;
+    height: 28px;
+    margin: 0;
+}
+
+.toggle-switch input {
+    opacity: 0;
+    width: 0;
+    height: 0;
+}
+
+.slider {
+    position: absolute;
+    cursor: pointer;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background-color: var(--color-border);
+    transition: .4s;
+    border-radius: 28px;
+}
+
+.slider:before {
+    position: absolute;
+    content: "";
+    height: 20px;
+    width: 20px;
+    left: 4px;
+    bottom: 4px;
+    background-color: white;
+    transition: .4s;
+    border-radius: 50%;
+}
+
+input:checked+.slider {
+    background-color: var(--color-success);
+}
+
+input:checked+.slider:before {
+    transform: translateX(22px);
+}
+
+/* Bouton de suppression de données */
+#data-management-container button {
+    margin-bottom: 0;
+    /* Annule le margin par défaut */
+}
+
+/* ======================================= */
+/* 16. VUE: MON PROFIL (AJOUT)
+/* ======================================= */
+.profile-input-group {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 20px;
+}
+
+.profile-input-group input {
+    flex-grow: 1;
+    margin-bottom: 0;
+}
+
+.profile-input-group button {
+    width: auto;
+    flex-shrink: 0;
+    margin-bottom: 0;
+}
+
+.chart-filters {
+    display: flex;
+    gap: 10px;
+    justify-content: center;
+    margin-top: 15px;
+}
+
+.chart-filters .filter-btn {
+    width: auto;
+    height: 40px;
+    font-size: 0.9em;
+}
+
+.chart-filters .filter-btn.active {
+    background-color: var(--color-primary);
+    color: white;
+    border-color: var(--color-primary);
+}
+
+#profile-info-form .settings-row input,
+#profile-info-form .settings-row select {
+    width: 50%;
+    max-width: 200px;
+}
+
+/* Pour les écrans étroits, mettez les contrôles en pleine largeur */
+@media (max-width: 400px) {
+    #profile-info-form .settings-row {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 10px;
+    }
+
+    #profile-info-form .settings-row input,
+    #profile-info-form .settings-row select {
+        width: 100%;
+        max-width: none;
+    }
+}
+
+/* --- Boutons Spéciaux (Superset / Drop) --- */
+.btn-row {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 8px;
+    /* Espace avant le bouton Valider principal */
+}
+
+.warning-btn {
+    background-color: #ff851b;
+    /* Orange pour Dégressif */
+    color: white;
+}
+
+.warning-btn:hover {
+    background-color: #e67e22;
+}
+
+.info-btn {
+    background-color: #b10dc9;
+    /* Violet pour Superset */
+    color: white;
+}
+
+.info-btn:hover {
+    background-color: #9b0cb0;
+}
+
+/* Indication visuelle Drop Set */
+.drop-set-indicator {
+    background-color: #ff851b;
+    color: white;
+    font-size: 0.7em;
+    padding: 2px 6px;
+    border-radius: 4px;
+    margin-left: 8px;
+    vertical-align: middle;
+    text-transform: uppercase;
+    font-weight: bold;
+}
+
+/* ======================================= */
+/* 18. SESSION HUB (Grille d'exercices)
+/* ======================================= */
+
+.session-hub-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    /* 2 Colonnes */
+    gap: 15px;
+    margin-bottom: 20px;
+}
+
+.hub-card {
+    background-color: var(--color-card);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-m);
+    padding: 15px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    position: relative;
+    transition: transform 0.1s;
+    cursor: pointer;
+    min-height: 120px;
+}
+
+.hub-card:active {
+    transform: scale(0.98);
+}
+
+.hub-card h4 {
+    font-size: 0.95em;
+    margin-bottom: 5px;
+    line-height: 1.3;
+}
+
+.hub-card .status {
+    font-size: 0.8em;
+    color: var(--color-text-muted);
+}
+
+/* État : Terminé */
+.hub-card.done {
+    border-color: var(--color-success);
+    background-color: rgba(46, 204, 64, 0.1);
+}
+
+.hub-card.done h4 {
+    color: var(--color-success);
+    text-decoration: line-through;
+}
+
+/* État : En cours */
+.hub-card.active {
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 2px var(--color-primary);
+}
+
+/* Bouton Swap (Remplacer) */
+/* Bouton Swap (Remplacer l'exercice) - Style Moderne */
+.hub-swap-btn {
+    position: absolute;
+    bottom: 15px;
+    right: 15px;
+
+    /* Apparence : Cercle discret */
+    background-color: var(--color-bg);
+    /* Contraste avec la carte */
+    border: 1px solid var(--color-border);
+    color: var(--color-text-muted);
+    /* Gris par défaut */
+
+    width: 40px;
+    height: 40px;
+    min-height: 0;
+    /* Important pour écraser le style global des boutons */
+    border-radius: 50%;
+    /* Parfaitement rond */
+    padding: 0;
+
+    /* Centrage de l'icône */
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    z-index: 2;
+    /* Au-dessus du clic carte */
+    transition: all 0.3s ease;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+}
+
+.hub-swap-btn svg {
+    pointer-events: none;
+    /* Empêche le clic sur l'icône elle-même */
+    transition: transform 0.4s ease;
+}
+
+/* Effet au survol / clic */
+.hub-swap-btn:hover,
+.hub-swap-btn:active {
+    border-color: var(--color-primary);
+    color: var(--color-primary);
+    /* Devient bleu (ou couleur du thème) */
+    background-color: var(--color-card);
+    transform: scale(1.05);
+    /* Grossit légèrement */
+}
+
+/* Petite rotation sympa au survol */
+.hub-swap-btn:hover svg {
+    transform: rotate(180deg);
+}
+
+/* Barre de navigation Hub (Bas) */
+#hub-footer {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    padding: 15px;
+    background: var(--color-bg);
+    border-top: 1px solid var(--color-border);
+    display: flex;
+    gap: 10px;
+}
+
+/* Petit bouton retour dans le Focus Mode */
+.back-to-hub-btn {
+    /* Style "Badge/Pillule" moderne */
+    background-color: var(--color-card);
+    border: 1px solid var(--color-border);
+    color: var(--color-text);
+
+    /* Dimensions et espacement */
+    width: auto;
+    height: auto;
+    padding: 8px 16px;
+    margin-bottom: 15px;
+    border-radius: 20px;
+    /* Bords très arrondis */
+
+    /* Texte et Icône */
+    font-size: 0.9em;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    /* Espace entre la flèche et le texte */
+    cursor: pointer;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+.back-to-hub-btn:hover {
+    background-color: var(--color-border);
+    /* Légèrement plus clair au survol */
+    transform: translateY(-1px);
+}
