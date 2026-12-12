@@ -10,9 +10,9 @@
   --txt: #F3F3F1;
   --mut: #8D8D93;
   --dim: #56565C;
-  --acc: #D4FF3A;
+  --acc: #ECECEA;
   --acc-ink: #0A0A0B;
-  --danger: #FF5A4E;
+  --danger: #D9534F;
   --disp: "Barlow Condensed", "Arial Narrow", sans-serif;
   --body: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif;
   --nav-h: 58px;
@@ -60,7 +60,7 @@ input, select {
   border-radius: 10px; padding: 0 12px; height: 44px; width: 100%; min-width: 0; outline: none;
   -webkit-appearance: none; appearance: none;
 }
-input:focus { border-color: var(--acc); }
+input:focus { border-color: var(--dim); }
 input::placeholder { color: var(--dim); }
 input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; }
 
@@ -156,7 +156,7 @@ nav button.active { color: var(--txt); }
   height: auto; background: none; border: 0; border-bottom: 1px solid var(--hair); border-radius: 0; padding: 6px 0 12px; margin-bottom: 8px;
   font: 600 30px/1.1 var(--disp); text-transform: uppercase; letter-spacing: .02em;
 }
-.name-input:focus { border-color: var(--acc); }
+.name-input:focus { border-color: var(--dim); }
 .rows .ed-row { padding: 12px 0 16px; }
 .ed-top { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; }
 .ed-name { font: 600 20px/1.1 var(--disp); text-transform: uppercase; letter-spacing: .02em; margin-left: 4px; }
@@ -164,7 +164,7 @@ nav button.active { color: var(--txt); }
 .field { flex: 1; display: flex; align-items: center; background: var(--s2); border-radius: 10px; padding-left: 12px; }
 .field span { font: 600 12px/1 var(--disp); letter-spacing: .1em; text-transform: uppercase; color: var(--mut); white-space: nowrap; }
 .field input { background: none; text-align: right; font: 600 20px/1 var(--disp); }
-.field:focus-within { box-shadow: inset 0 0 0 1px var(--acc); }
+.field:focus-within { box-shadow: inset 0 0 0 1px var(--dim); }
 
 /* ---------- Progrès ---------- */
 .kpis { display: flex; border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); margin-top: 20px; }
