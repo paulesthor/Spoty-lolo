@@ -1,5 +1,5 @@
 // Cache de l'app pour démarrer sans réseau. Les données sont gérées par le cache Firestore.
-const CACHE_NAME = 'skiny8000-v2';
+const CACHE_NAME = 'petit-muscle-v3';
 const FB = 'https://www.gstatic.com/firebasejs/9.6.1/';
 const ASSETS_TO_CACHE = [
     './',
