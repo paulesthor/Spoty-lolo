@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#111418">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Petit Muscle">
+  <title>Petit Muscle</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="login" class="screen hidden">
+    <h1>Petit Muscle</h1>
+    <p>Connecte-toi une première fois avec du réseau. Ensuite l'app marche hors ligne.</p>
+    <button id="btn-login" class="primary big">Se connecter avec Google</button>
+  </div>
+
+  <div id="main" class="hidden">
+    <header><h1 id="title">Séance</h1><button id="btn-logout" class="ghost">Déconnexion</button></header>
+    <main id="view"></main>
+    <div id="timer" class="hidden">
+      <button data-act="timer-add" data-s="-15">−15</button>
+      <div class="timer-mid"><span id="timer-txt">0:00</span><div class="bar"><div id="timer-bar"></div></div></div>
+      <button data-act="timer-add" data-s="15">+15</button>
+      <button data-act="timer-stop" class="ghost">✕</button>
+    </div>
+    <nav>
+      <button data-tab="seance" class="active">Séance</button>
+      <button data-tab="historique">Historique</button>
+      <button data-tab="exercices">Exercices</button>
+    </nav>
+  </div>
+
+  <dialog id="picker">
+    <div class="sheet">
+      <div class="sheet-head"><h2>Ajouter un exercice</h2><button data-act="close-picker" class="ghost">✕</button></div>
+      <div class="row"><input id="new-ex" placeholder="Nouvel exercice"><button data-act="create-pick" class="primary">Créer</button></div>
+      <ul id="picker-list" class="list"></ul>
+    </div>
+  </dialog>
+
+  <div id="toast" class="hidden"></div>
+
+  <script type="module" src="app.js"></script>
+  <script>
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+  </script>
+</body>
+</html>
