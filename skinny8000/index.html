@@ -11,14 +11,14 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
     <link rel="apple-touch-icon" href="icon.png">
 
-    <link rel="stylesheet" href="style.css?v=1.6">
+    <link rel="stylesheet" href="style.css?v=1.7">
 </head>
 
 <body>
 
     <section id="login" class="view active">
         <div class="login-card">
-            <h1>🏋️ Skiny 8000</h1>
+            <h1>Skiny 8000</h1>
             <p>Connectez-vous pour suivre vos progrès.</p>
             <button id="login-google-btn" class="primary-btn">
                 Se connecter avec Google
@@ -41,24 +41,24 @@
         </button>
 
         <aside id="sidebar">
-            <h2>🏋️ Skiny 8000</h2>
+            <h2>Skiny 8000</h2>
             <nav>
                 <ul>
                     <li><a href="#" data-view="home" data-t="nav_home">Accueil</a></li>
                     <li><a href="#" data-view="history" data-t="nav_history">Historique</a></li>
                     <li><a href="#" data-view="stats" data-t="nav_stats">Statistiques</a></li>
-                    <li><a href="#" data-view="profile" data-t="nav_profile">📈 Mon Profil</a></li>
+                    <li><a href="#" data-view="profile" data-t="nav_profile">Mon Profil</a></li>
                     <li><a href="#" data-view="exercises" data-t="nav_exercises">Listes d'Exercices</a></li>
                     <li><a href="#" data-view="edit-templates" data-t="nav_templates">Gérer les Séances</a></li>
 
-                    <li><a href="#" data-view="settings" data-t="nav_settings">⚙️ Paramètres</a></li>
+                    <li><a href="#" data-view="settings" data-t="nav_settings">Paramètres</a></li>
 
                     <li class="nav-separator"></li>
                     <li><a href="#" data-view="create-template" class="create-template-btn" data-t="nav_create">+ Créer
                             une séance</a></li>
                     <li><a href="#" id="logout-btn" class="danger-link" data-t="nav_logout">Déconnexion</a></li>
                 </ul>
-                <p style="font-size:10px; color:#666; padding:0 20px; margin-top:50px;">v1.11 (Save Fix)</p>
+                <p style="font-size:10px; color:#666; padding:0 20px; margin-top:50px;">v1.12</p>
             </nav>
         </aside>
 
@@ -83,8 +83,7 @@
                     <div class="calendar-controls"
                         style="display:flex; flex-wrap:wrap; gap:10px; margin-bottom:10px; justify-content:center;">
                         <!-- Range controls moved to Settings -->
-                        <button id="btn-log-rest" class="primary-btn small-btn"
-                            style="background-color: #6c757d; border-color: #6c757d;">😴 Repos</button>
+                        <button id="btn-log-rest" class="secondary-btn small-btn">Repos</button>
                     </div>
                     <div id="calendar-grid" class="calendar-grid"></div>
                 </div>
@@ -208,12 +207,12 @@
             </section>
 
             <section id="profile" class="view hidden">
-                <h1 data-t="title_profile">📈 Mon Profil</h1>
+                <h1 data-t="title_profile">Mon Profil</h1>
 
                 <div class="card">
                     <h3 data-t="profile_weight_title">Évolution du Poids</h3>
                     <div class="profile-input-group">
-                        <input type="number" id="profile-weight-input" placeholder="Poids actuel (kg)">
+                        <input type="text" inputmode="decimal" id="profile-weight-input" placeholder="Poids actuel (kg)">
                         <button id="profile-save-weight-btn" class="primary-btn" data-t="btn_save">Enregistrer</button>
                     </div>
                     <div id="profile-weight-chart-container" class="chart-container">
@@ -258,7 +257,7 @@
             </section>
 
             <section id="settings" class="view hidden">
-                <h1 data-t="title_settings">⚙️ Paramètres</h1>
+                <h1 data-t="title_settings">Paramètres</h1>
 
                 <div class="card">
                     <h3 data-t="settings_theme">Thème de l'application</h3>
@@ -335,7 +334,7 @@
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <script type="module" src="app.js?v=1.11"></script>
+    <script type="module" src="app.js?v=1.12"></script>
     <script>
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {

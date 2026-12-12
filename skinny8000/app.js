@@ -112,12 +112,15 @@ function showView(viewId) { ui.activateView(viewId, onShowView); }
 
 async function handleSaveSession(sessionData) {
     const dataToSave = { ...sessionData, date: Timestamp.fromDate(sessionData.date) };
-    const success = await store.saveSessionToFirestore(dataToSave, currentUserId);
-    if (success) {
-        alert("Séance enregistrée !");
-        allUserSessions = await store.fetchAllSessionsForComparison(currentUserId);
+    const id = store.saveSessionToFirestore(dataToSave, currentUserId);
+    if (id) {
+        allUserSessions = [{ id: await id, userId: currentUserId, ...dataToSave }, ...allUserSessions];
+        alert(navigator.onLine ? "Séance enregistrée !" : "Séance enregistrée sur le téléphone. Elle sera synchronisée au retour du réseau.");
         showView('history');
-    } else { alert("Erreur enregistrement."); }
+        return true;
+    }
+    alert("Erreur enregistrement.");
+    return false;
 }
 
 async function handleSaveTemplate(name, exercises, muscles) {
@@ -125,11 +128,11 @@ async function handleSaveTemplate(name, exercises, muscles) {
         alert("Modèle sauvegardé !");
         allUserTemplates = await store.fetchAllTemplates(currentUserId);
         showView('home');
-    }
+    } else { alert("Erreur enregistrement."); }
 }
 
 async function handleAddExercise(name, group) {
-    if (await store.handleAddNewExercise(name, group)) {
+    if (await store.handleAddNewExercise(name, group, currentUserId)) {
         allExercisesCache = await store.fetchAllExercises();
         ui.loadExerciseDatabasePage(allExercisesCache, handleAddExercise, handleDeleteExercise);
     }
@@ -203,7 +206,7 @@ function saveSettings(newSettings) {
 async function loadUserAppData() {
     if (!currentUserId) return;
     allUserSessions = []; allUserTemplates = []; allExercisesCache = {};
-    await store.checkAndSeedDatabase();
+    await store.checkAndSeedDatabase(currentUserId);
 
     const [ex, sess, templ, rest] = await Promise.all([
         store.fetchAllExercises(),
@@ -251,6 +254,8 @@ document.addEventListener('DOMContentLoaded', () => {
             loadUserAppData();
         } else {
             currentUserId = null;
+            ui.stopHistory();
+            allUserSessions = []; allUserTemplates = []; allExercisesCache = {}; allRestDays = [];
             appContainer.style.display = 'none';
             loginView.style.display = 'flex';
             ui.closeMobileMenu();

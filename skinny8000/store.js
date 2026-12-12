@@ -7,6 +7,13 @@ import {
     where, getDocs, writeBatch, doc, getDoc, setDoc, deleteDoc, limit
 } from './firebase.js';
 
+// Hors ligne, une écriture Firestore est enregistrée localement tout de suite
+// mais sa promesse n'aboutit qu'au retour du réseau : on ne l'attend donc pas.
+function queue(promise) {
+    promise.catch((e) => console.error("Écriture Firestore refusée :", e));
+    return true;
+}
+
 // Collections Firestore
 const sessionsCollection = collection(db, "sessions");
 const templatesCollection = collection(db, "templates");
@@ -28,18 +35,20 @@ const DEFAULT_EXERCISE_DATABASE = {
     "Abdominaux": ["Crunch", "Relevé de jambes (Leg Raises)", "Planche (Plank)", "Rotation (Russian Twist)"]
 };
 
-export async function checkAndSeedDatabase() {
-    const metaRef = doc(db, "meta", "version");
-    const metaSnap = await getDoc(metaRef);
-    if (!metaSnap.exists()) await seedExerciseDatabase();
+export async function checkAndSeedDatabase(currentUserId) {
+    try {
+        const metaRef = doc(db, "meta", "version");
+        const metaSnap = await getDoc(metaRef);
+        if (!metaSnap.exists()) await seedExerciseDatabase(currentUserId);
+    } catch (e) { console.warn("Vérification de la base impossible (hors ligne ?)", e); }
 }
 
-async function seedExerciseDatabase() {
+async function seedExerciseDatabase(currentUserId) {
     const batch = writeBatch(db);
     for (const group in DEFAULT_EXERCISE_DATABASE) {
         for (const exerciseName of DEFAULT_EXERCISE_DATABASE[group]) {
             const newExRef = doc(exercisesCollection);
-            batch.set(newExRef, { name: exerciseName, group: group });
+            batch.set(newExRef, { name: exerciseName, group: group, createdBy: currentUserId });
         }
     }
     const metaRef = doc(db, "meta", "version");
@@ -62,18 +71,13 @@ export async function fetchAllExercises() {
     } catch (e) { console.error(e); return {}; }
 }
 
-export async function handleAddNewExercise(name, group) {
-    try {
-        await addDoc(exercisesCollection, { name: name, group: group });
-        return true;
-    } catch (e) { return false; }
+export async function handleAddNewExercise(name, group, currentUserId) {
+    if (!currentUserId) return false;
+    return queue(setDoc(doc(exercisesCollection), { name: name, group: group, createdBy: currentUserId }));
 }
 
 export async function handleDeleteExercise(exerciseId) {
-    try {
-        await deleteDoc(doc(db, "exercises", exerciseId));
-        return true;
-    } catch (err) { return false; }
+    return queue(deleteDoc(doc(db, "exercises", exerciseId)));
 }
 
 // ===================================
@@ -82,13 +86,10 @@ export async function handleDeleteExercise(exerciseId) {
 
 export async function saveTemplateToFirestore(name, exercises, muscleGroups, currentUserId) {
     if (!currentUserId) return false;
-    try {
-        await addDoc(templatesCollection, {
-            userId: currentUserId, name: name, exercises: exercises,
-            muscleGroups: muscleGroups, createdAt: Timestamp.fromDate(new Date())
-        });
-        return true;
-    } catch (e) { return false; }
+    return queue(setDoc(doc(templatesCollection), {
+        userId: currentUserId, name: name, exercises: exercises,
+        muscleGroups: muscleGroups, createdAt: Timestamp.fromDate(new Date())
+    }));
 }
 
 export async function fetchAllTemplates(currentUserId) {
@@ -101,11 +102,12 @@ export async function fetchAllTemplates(currentUserId) {
 }
 
 export async function handleUpdateTemplate(id, dataToSave) {
-    try { await setDoc(doc(db, "templates", id), dataToSave); return true; } catch (e) { return false; }
+    const { id: _ignored, ...data } = dataToSave;
+    return queue(setDoc(doc(db, "templates", id), data));
 }
 
 export async function handleDeleteTemplate(id) {
-    try { await deleteDoc(doc(db, "templates", id)); return true; } catch (e) { return false; }
+    return queue(deleteDoc(doc(db, "templates", id)));
 }
 
 // ===================================
@@ -114,10 +116,9 @@ export async function handleDeleteTemplate(id) {
 
 export async function saveSessionToFirestore(sessionData, currentUserId) {
     if (!currentUserId) return false;
-    try {
-        await addDoc(sessionsCollection, { userId: currentUserId, ...sessionData });
-        return true;
-    } catch (e) { return false; }
+    const ref = doc(sessionsCollection);
+    queue(setDoc(ref, { userId: currentUserId, ...sessionData }));
+    return ref.id;
 }
 
 export async function fetchAllSessionsForComparison(currentUserId) {
@@ -137,17 +138,11 @@ export async function fetchAllSessionsForComparison(currentUserId) {
 
 export async function saveWeightEntry(weight, currentUserId) {
     if (!currentUserId || !weight) return false;
-    try {
-        await addDoc(weightLogCollection, {
-            userId: currentUserId,
-            weight: parseFloat(weight),
-            date: Timestamp.fromDate(new Date())
-        });
-        return true;
-    } catch (e) {
-        console.error("Erreur sauvegarde poids: ", e);
-        return false;
-    }
+    return queue(setDoc(doc(weightLogCollection), {
+        userId: currentUserId,
+        weight: parseFloat(weight),
+        date: Timestamp.fromDate(new Date())
+    }));
 }
 
 export async function fetchWeightLog(currentUserId) {
@@ -172,26 +167,12 @@ export async function fetchWeightLog(currentUserId) {
 
 export async function addRestDay(currentUserId, date) {
     if (!currentUserId) return false;
-    try {
-        // Vérifie doublons pour la journée
-        const start = new Date(date); start.setHours(0, 0, 0, 0);
-        const end = new Date(date); end.setHours(23, 59, 59, 999);
-
-        const q = query(
-            restDaysCollection,
-            where("userId", "==", currentUserId),
-            where("date", ">=", Timestamp.fromDate(start)),
-            where("date", "<=", Timestamp.fromDate(end))
-        );
-        const snap = await getDocs(q);
-        if (!snap.empty) return true; // Déjà fait
-
-        await addDoc(restDaysCollection, {
-            userId: currentUserId,
-            date: Timestamp.fromDate(date)
-        });
-        return true;
-    } catch (e) { console.error(e); return false; }
+    const d = new Date(date);
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    return queue(setDoc(doc(db, "restDays", `${currentUserId}_${key}`), {
+        userId: currentUserId,
+        date: Timestamp.fromDate(d)
+    }));
 }
 
 export async function fetchRestDays(currentUserId) {
@@ -209,7 +190,8 @@ export async function fetchRestDays(currentUserId) {
 
 export async function deleteAllUserData(currentUserId) {
     if (!currentUserId) return false;
-    const batch = writeBatch(db);
+    const refs = [];
+    const batch = { delete: (ref) => refs.push(ref) };
     let deletedCount = 0;
 
     try {
@@ -229,7 +211,11 @@ export async function deleteAllUserData(currentUserId) {
         const restSnapshot = await getDocs(restQuery);
         restSnapshot.docs.forEach(doc => { batch.delete(doc.ref); deletedCount++; });
 
-        if (deletedCount > 0) await batch.commit();
+        for (let i = 0; i < refs.length; i += 450) {
+            const b = writeBatch(db);
+            refs.slice(i, i + 450).forEach((r) => b.delete(r));
+            await b.commit();
+        }
         return true;
     } catch (e) { return false; }
 }
@@ -260,7 +246,7 @@ export async function exportAllUserData(currentUserId) {
 
         // Convert Timestamps to ISO strings for portability
         const serialize = (obj) => JSON.parse(JSON.stringify(obj, (key, value) => {
-            if (value && typeof value === 'object' && value.seconds && value.nanoseconds) {
+            if (value && typeof value === 'object' && typeof value.seconds === 'number' && typeof value.nanoseconds === 'number') {
                 return new Date(value.seconds * 1000).toISOString();
             }
             return value;

@@ -10,7 +10,7 @@
     --color-text: #e6e6e6;
     --color-text-muted: #a0a0a0;
     --color-primary: #0074d9;
-    --color-success: #2ecc40;
+    --color-success: var(--color-primary); /* une seule couleur d'accent */
     --color-danger: #dc3545;
     --color-border: #2a313e;
 
@@ -44,7 +44,6 @@ body.theme-light {
     --shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
 
     /* Ajustements spécifiques au thème clair */
-    --color-success: #28a745;
 
     --login-apple-bg: #000;
     --login-apple-hover: #333;
@@ -203,7 +202,7 @@ hr {
 }
 
 .session-rest {
-    background-color: var(--color-primary);
+    background-color: var(--color-text-muted);
 }
 
 /* ======================================= */
@@ -325,7 +324,7 @@ hr {
 }
 
 .create-template-btn:hover {
-    background-color: rgba(46, 204, 64, 0.1) !important;
+    background-color: rgba(0, 116, 217, 0.1) !important;
 }
 
 /* Style pour le bouton de déconnexion */
@@ -583,32 +582,28 @@ button:active {
 }
 
 /* Boutons de base (Actions principales) */
-.primary-btn {
-    background-color: var(--color-primary);
-    color: white;
-}
-
-.primary-btn:hover {
-    background-color: #0056b3;
-}
-
+/* Une seule couleur d'action (primaire) ; tout le reste est neutre.
+   « success » = action principale, donc même style que « primary ». */
+.primary-btn,
 .success-btn {
-    background-color: var(--color-success);
-    color: var(--color-bg, #0b1220);
-    /* Texte foncé pour contraste */
+    background-color: var(--color-primary);
+    color: #fff;
 }
 
+.primary-btn:hover,
 .success-btn:hover {
-    background-color: #25a230;
+    filter: brightness(1.1);
 }
 
+/* Suppression : neutre, seul le texte signale le danger */
 .danger-btn {
-    background-color: var(--color-danger);
-    color: white;
+    background-color: transparent;
+    border: 1px solid var(--color-border);
+    color: var(--color-danger);
 }
 
 .danger-btn:hover {
-    background-color: #c82333;
+    background-color: rgba(220, 53, 69, 0.08);
 }
 
 /* Bouton secondaire (Gris/Neutre) */
@@ -729,7 +724,7 @@ button:active {
 
 /* Zone "Objectif" */
 .performance-goal {
-    background-color: rgba(46, 204, 64, 0.1);
+    background-color: rgba(0, 116, 217, 0.1);
     border: 1px solid var(--color-success);
     padding: 15px;
     border-radius: var(--radius-m);
@@ -747,7 +742,7 @@ button:active {
     margin: 0;
     font-size: 1.3em;
     font-weight: bold;
-    color: white;
+    color: var(--color-text);
 }
 
 /* Zone "Dernière performance" */
@@ -1251,30 +1246,24 @@ input:checked+.slider:before {
     /* Espace avant le bouton Valider principal */
 }
 
-.warning-btn {
-    background-color: #ff851b;
-    /* Orange pour Dégressif */
-    color: white;
-}
-
-.warning-btn:hover {
-    background-color: #e67e22;
-}
-
+/* Dégressif / Superset / Reprendre : boutons secondaires neutres */
+.warning-btn,
 .info-btn {
-    background-color: #b10dc9;
-    /* Violet pour Superset */
-    color: white;
+    background-color: var(--color-card);
+    border: 1px solid var(--color-border);
+    color: var(--color-text);
 }
 
+.warning-btn:hover,
 .info-btn:hover {
-    background-color: #9b0cb0;
+    background-color: var(--color-border);
 }
 
 /* Indication visuelle Drop Set */
 .drop-set-indicator {
-    background-color: #ff851b;
-    color: white;
+    background-color: transparent;
+    border: 1px solid var(--color-border);
+    color: var(--color-text-muted);
     font-size: 0.7em;
     padding: 2px 6px;
     border-radius: 4px;
@@ -1328,7 +1317,7 @@ input:checked+.slider:before {
 /* État : Terminé */
 .hub-card.done {
     border-color: var(--color-success);
-    background-color: rgba(46, 204, 64, 0.1);
+    background-color: rgba(0, 116, 217, 0.1);
 }
 
 .hub-card.done h4 {
@@ -1441,3 +1430,15 @@ input:checked+.slider:before {
     /* Légèrement plus clair au survol */
     transform: translateY(-1px);
 }
+
+/* Petits boutons « X » : discrets, gris */
+.danger-btn.remove-set-btn,
+.danger-btn.remove-exercise-btn,
+.danger-btn.delete-exercise-btn,
+.template-exercise-tag button {
+    background: transparent;
+    border: 1px solid var(--color-border);
+    color: var(--color-text-muted);
+}
+
+#hub-footer button { flex: 1 1 100%; }

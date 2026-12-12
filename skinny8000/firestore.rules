@@ -1,0 +1,43 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Vérifie que l'utilisateur est connecté et que le document lui appartient
+    function isOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    // Données personnelles : création avec mon userId, lecture/modif/suppression si le document est à moi
+    match /sessions/{id} {
+      allow create: if isOwner(request.resource.data.userId);
+      allow read, update, delete: if isOwner(resource.data.userId);
+    }
+    match /templates/{id} {
+      allow create: if isOwner(request.resource.data.userId);
+      allow read, update, delete: if isOwner(resource.data.userId);
+    }
+    match /weightLog/{id} {
+      allow create: if isOwner(request.resource.data.userId);
+      allow read, update, delete: if isOwner(resource.data.userId);
+    }
+    // Jours de repos (manquait : toute écriture était refusée)
+    match /restDays/{id} {
+      allow create, update: if isOwner(request.resource.data.userId);
+      allow read, delete: if isOwner(resource.data.userId);
+    }
+
+    // Base d'exercices commune : tout le monde la lit,
+    // mais on ne modifie/supprime que les exercices qu'on a créés.
+    match /exercises/{id} {
+      allow read: if request.auth != null;
+      allow create: if isOwner(request.resource.data.createdBy);
+      allow update, delete: if isOwner(resource.data.createdBy);
+    }
+
+    // Version de la base (initialisation unique)
+    match /meta/{id} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null;
+    }
+  }
+}
