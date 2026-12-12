@@ -1,6 +1,6 @@
 // Cache de l'app (coque + SDK Firebase) pour démarrer sans réseau.
 // Les données, elles, sont gérées par le cache persistant de Firestore.
-const CACHE = "petit-muscle-v4";
+const CACHE = "petit-muscle-v5";
 const FB = "https://www.gstatic.com/firebasejs/12.6.0/";
 const PRECACHE = [
   "./", "index.html", "app.js", "style.css", "manifest.webmanifest", "icon-192.png", "icon-512.png", "fonts/bc-500.woff2", "fonts/bc-600.woff2", "fonts/bc-700.woff2",
@@ -28,10 +28,11 @@ self.addEventListener("fetch", (e) => {
   if (!isApp && !req.url.startsWith(FB)) return; // Firestore/Auth : laissés au SDK
   e.respondWith(
     caches.open(CACHE).then(async (cache) => {
-      const cached = await cache.match(req, { ignoreSearch: true });
+      // Navigation hors ligne : on retombe toujours sur la page de l'app.
+      const cached = (await cache.match(req, { ignoreSearch: true })) || (req.mode === "navigate" ? await cache.match("index.html") : undefined);
       const network = fetch(req)
         .then((res) => { if (res.ok) cache.put(req, res.clone()); return res; })
-        .catch(() => cached);
+        .catch(() => cached || Response.error());
       return cached || network;
     })
   );

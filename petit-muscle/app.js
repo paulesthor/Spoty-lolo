@@ -66,15 +66,19 @@ onAuthStateChanged(auth, (user) => {
   $("#login").classList.toggle("hidden", !!user);
   $("#main").classList.toggle("hidden", !user);
   if (!user) return;
+  loaded = new Set();
   unsubs.push(onSnapshot(col("exercises"), (snap) => {
+    loaded.add("exercises");
     exercises = snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => a.name.localeCompare(b.name, "fr"));
     render();
   }));
   unsubs.push(onSnapshot(col("sessions"), (snap) => {
+    loaded.add("sessions");
     sessions = snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => b.date - a.date);
     render();
   }));
   unsubs.push(onSnapshot(col("templates"), (snap) => {
+    loaded.add("templates");
     templates = snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => a.name.localeCompare(b.name, "fr"));
     render();
   }));
@@ -101,6 +105,8 @@ let progEx = null;       // exercice affiché dans Progrès
 let progMetric = "max";  // max | e1rm | volume
 let progSel = null;      // index du point sélectionné sur le graphe
 let pendingRender = false;
+let loaded = new Set();
+const openHist = new Set(); // séances dépliées dans l'historique
 
 const pad2 = (n) => String(n).padStart(2, "0");
 const today = () => new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
@@ -116,6 +122,7 @@ function render() {
   // Ne pas redessiner pendant une saisie : on le fera à la sortie du champ.
   if (view.contains(document.activeElement) && document.activeElement.matches("input")) { pendingRender = true; return; }
   pendingRender = false;
+  if (loaded.size < 3) { view.innerHTML = ""; return; }
   document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
   const s = active();
   let eyebrow = today();
@@ -200,18 +207,18 @@ function viewSeance(s) {
           <span class="ex-idx">${pad2(i + 1)}</span>
           <h3>${esc(it.name)}</h3>
           ${target ? `<span class="ex-count${done ? " ok" : ""}">${n}/${target}</span>` : ""}
-          <button data-act="rm-item" data-i="${i}" class="icon-btn sm" aria-label="Retirer">${I.x}</button>
+          <button data-act="rm-item" data-k="${it.key}" class="icon-btn sm" aria-label="Retirer">${I.x}</button>
         </div>
         <table class="sets">
           <thead><tr><th>Série</th><th>Préc.</th><th>Kg</th><th>Reps</th><th></th></tr></thead>
           <tbody>
             ${it.sets.map((st, j) => `
               <tr class="done-row"><td class="num">${j + 1}</td><td class="prev">${prevTxt(j)}</td><td class="val">${fmtW(st.w)}</td><td class="val">${st.r}</td>
-              <td><button data-act="rm-set" data-i="${i}" data-j="${j}" class="tick on" aria-label="Supprimer la série">${I.check}</button></td></tr>`).join("")}
+              <td><button data-act="rm-set" data-k="${it.key}" data-j="${j}" class="tick on" aria-label="Supprimer la série">${I.check}</button></td></tr>`).join("")}
             <tr class="cur-row"><td class="num">${n + 1}</td><td class="prev">${prevTxt(n)}</td>
               <td><input type="text" inputmode="decimal" data-draft="${it.key}" data-f="w" value="${esc(d.w)}" placeholder="0"></td>
               <td><input type="number" inputmode="numeric" data-draft="${it.key}" data-f="r" value="${esc(d.r)}" placeholder="0"></td>
-              <td><button data-act="add-set" data-i="${i}" class="tick" aria-label="Valider la série">${I.check}</button></td></tr>
+              <td><button data-act="add-set" data-k="${it.key}" class="tick" aria-label="Valider la série">${I.check}</button></td></tr>
             ${ghosts.join("")}
           </tbody>
         </table>
@@ -302,7 +309,9 @@ function viewProgres() {
   const now = new Date();
   const month = done.filter((s) => { const d = new Date(s.date); return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(); }).length;
   const tonnage = done.reduce((a, s) => a + (s.items || []).reduce((b, i) => b + i.sets.reduce((c, x) => c + x.w * x.r, 0), 0), 0);
-  const used = exercises.filter((e) => done.some((s) => (s.items || []).some((i) => i.exId === e.id && i.sets.length)));
+  const usedMap = new Map();
+  for (const s of done) for (const i of s.items || []) if (i.sets.length && !usedMap.has(i.exId)) usedMap.set(i.exId, exById(i.exId)?.name || i.name);
+  const used = [...usedMap].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, "fr"));
   if (!used.some((e) => e.id === progEx)) { progEx = used[0]?.id ?? null; progSel = null; }
 
   let chart = `<div class="empty"><p>Pas encore de données.</p><p class="meta">Termine une séance pour voir ta progression.</p></div>`;
@@ -350,7 +359,7 @@ function chartSvg(pts, selIdx, best) {
   const t0 = pts[0].t, t1 = pts.at(-1).t;
   const x = (t) => (t1 === t0 ? (L + W - R) / 2 : L + ((t - t0) / (t1 - t0)) * (W - L - R));
   const y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
-  const grid = [0, 1 / 3, 2 / 3, 1].map((f) => { const v = lo + f * (hi - lo); return `<line x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" class="grid"/><text x="${L - 6}" y="${(y(v) + 3.5).toFixed(1)}" text-anchor="end">${Math.round(v)}</text>`; }).join("");
+  const grid = [0, 1 / 3, 2 / 3, 1].map((f) => { const v = lo + f * (hi - lo); return `<line x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" class="grid"/><text x="${L - 6}" y="${(y(v) + 3.5).toFixed(1)}" text-anchor="end">${hi - lo < 6 ? fmtW(r1(v)) : Math.round(v)}</text>`; }).join("");
   const d = (ms) => new Date(ms).toLocaleDateString("fr-FR", { day: "numeric", month: "short" }).replace(".", "");
   const line = pts.map((p, i) => `${i ? "L" : "M"}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join("");
   const sx = x(pts[selIdx].t), sy = y(pts[selIdx].v);
@@ -375,7 +384,7 @@ function viewHistorique(done) {
     const vol = items.reduce((a, i) => a + i.sets.reduce((b, x) => b + x.w * x.r, 0), 0);
     const dt = new Date(s.date);
     return `
-    <li><details class="hist">
+    <li><details class="hist" data-id="${s.id}"${openHist.has(s.id) ? " open" : ""}>
       <summary>
         <span class="hist-date"><b>${dt.getDate()}</b><small>${dt.toLocaleDateString("fr-FR", { month: "short" }).replace(".", "")}</small></span>
         <span class="grow"><span class="hist-name">${esc(s.name || "Séance libre")}</span><span class="meta">${plural(items.length, "exercice")}${dur ? ` · ${dur} min` : ""} · ${fmtW(Math.round(vol))} kg</span></span>
@@ -408,11 +417,14 @@ function updateItems(s, items) {
 function createExercise(name) {
   name = name.trim();
   if (!name) return null;
+  const dup = exercises.find((e) => e.name.toLowerCase() === name.toLowerCase());
+  if (dup) return dup;
   const id = newId("exercises");
   save(setDoc(ref("exercises", id), { name, rest: DEFAULT_REST, createdAt: Date.now() }));
   return { id, name, rest: DEFAULT_REST };
 }
 
+let startLock = 0;
 const newKey = () => Math.random().toString(36).slice(2);
 
 function addItem(ex) {
@@ -428,6 +440,8 @@ function addItem(ex) {
 
 const actions = {
   start(el) {
+    if (active() || Date.now() - startLock < 2000) return;
+    startLock = Date.now();
     const t = templates.find((x) => x.id === el.dataset.id);
     const items = t ? t.items.map((i) => ({ key: newKey(), exId: i.exId, name: i.name, target: i.sets, rest: i.rest, sets: [] })) : [];
     save(setDoc(ref("sessions", newId("sessions")), { date: Date.now(), finished: false, name: t?.name ?? "", tplId: t?.id ?? null, items }));
@@ -438,11 +452,12 @@ const actions = {
     if (s && confirm("Terminer la séance ?")) {
       save(updateDoc(ref("sessions", s.id), { finished: true, end: Date.now() }));
       stopTimer();
+      startLock = 0;
     }
   },
   cancel() {
     const s = active();
-    if (s && confirm("Abandonner et supprimer cette séance ?")) { save(deleteDoc(ref("sessions", s.id))); stopTimer(); }
+    if (s && confirm("Abandonner et supprimer cette séance ?")) { save(deleteDoc(ref("sessions", s.id))); stopTimer(); startLock = 0; }
   },
   "open-picker"(el) { pickerTarget = el.dataset.target; $("#new-ex").value = ""; renderPicker(); $("#picker").showModal(); },
   "close-picker"() { $("#picker").close(); },
@@ -454,15 +469,16 @@ const actions = {
   },
   "rm-item"(el) {
     const s = active();
-    const items = [...s.items];
-    if (items[+el.dataset.i].sets.length && !confirm("Retirer cet exercice et ses séries ?")) return;
-    items.splice(+el.dataset.i, 1);
+    const items = s.items.filter((x) => x.key !== el.dataset.k);
+    const it = s.items.find((x) => x.key === el.dataset.k);
+    if (!it || (it.sets.length && !confirm("Retirer cet exercice et ses séries ?"))) return;
     updateItems(s, items);
   },
   "add-set"(el) {
     const s = active();
     const items = structuredClone(s.items);
-    const it = items[+el.dataset.i];
+    const it = items.find((x) => x.key === el.dataset.k);
+    if (!it) return;
     const d = drafts[it.key] || {};
     const w = parseFloat(String(d.w ?? "").replace(",", ".")) || 0;
     const r = parseInt(d.r, 10);
@@ -475,11 +491,17 @@ const actions = {
     if (!confirm("Supprimer cette série ?")) return;
     const s = active();
     const items = structuredClone(s.items);
-    items[+el.dataset.i].sets.splice(+el.dataset.j, 1);
+    const it = items.find((x) => x.key === el.dataset.k);
+    if (!it) return;
+    it.sets.splice(+el.dataset.j, 1);
     updateItems(s, items);
   },
   "del-session"(el) { if (confirm("Supprimer cette séance de l'historique ?")) save(deleteDoc(ref("sessions", el.dataset.id))); },
-  "add-ex"() { if (createExercise($("#ex-name").value)) $("#ex-name").value = ""; },
+  "add-ex"() {
+    const v = $("#ex-name").value.trim();
+    if (exercises.some((e) => e.name.toLowerCase() === v.toLowerCase())) return toast("Cet exercice existe déjà");
+    if (createExercise(v)) $("#ex-name").value = "";
+  },
   "del-ex"(el) { if (confirm("Supprimer cet exercice ? L'historique est conservé.")) save(deleteDoc(ref("exercises", el.dataset.id))); },
   "new-tpl"() { editing = { name: "", items: [] }; render(); window.scrollTo(0, 0); },
   "edit-tpl"(el) { const t = templates.find((x) => x.id === el.dataset.id); editing = structuredClone(t); render(); window.scrollTo(0, 0); },
@@ -489,6 +511,7 @@ const actions = {
     const name = editing.name.trim();
     if (!name) return toast("Donne un nom au programme");
     if (!editing.items.length) return toast("Ajoute au moins un exercice");
+    if (editing.items.some((i) => !(i.sets >= 1))) return toast("Chaque exercice doit avoir au moins 1 série");
     const id = editing.id || newId("templates");
     save(setDoc(ref("templates", id), { name, items: editing.items, updatedAt: Date.now() }));
     editing = null;
@@ -532,6 +555,14 @@ document.addEventListener("change", (e) => {
   }
   if (t.id === "prog-ex") { progEx = t.value; progSel = null; t.blur(); render(); }
 });
+
+document.addEventListener("toggle", (e) => {
+  const d = e.target;
+  if (d.classList?.contains("hist")) d.open ? openHist.add(d.dataset.id) : openHist.delete(d.dataset.id);
+}, true);
+
+// Fermer le sélecteur en touchant le fond
+$("#picker").addEventListener("click", (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
 
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Enter") return;
