@@ -1,9 +1,9 @@
 // Cache de l'app (coque + SDK Firebase) pour démarrer sans réseau.
 // Les données, elles, sont gérées par le cache persistant de Firestore.
-const CACHE = "petit-muscle-v2";
+const CACHE = "petit-muscle-v3";
 const FB = "https://www.gstatic.com/firebasejs/12.6.0/";
 const PRECACHE = [
-  "./", "index.html", "app.js", "style.css", "manifest.webmanifest", "icon-192.png", "icon-512.png",
+  "./", "index.html", "app.js", "style.css", "manifest.webmanifest", "icon-192.png", "icon-512.png", "fonts/bc-500.woff2", "fonts/bc-600.woff2", "fonts/bc-700.woff2",
   FB + "firebase-app.js", FB + "firebase-auth.js", FB + "firebase-firestore.js",
 ];
 
