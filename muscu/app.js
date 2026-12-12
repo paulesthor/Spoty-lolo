@@ -26,7 +26,8 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 let uid = null;
 let exercises = [];
 let sessions = [];
-let tab = "seance";
+let tab = "lancer";
+let templates = [];
 let unsubs = [];
 const drafts = {}; // saisies en cours, par item.key : { w, r }
 
@@ -73,22 +74,33 @@ onAuthStateChanged(auth, (user) => {
     sessions = snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => b.date - a.date);
     render();
   }));
+  unsubs.push(onSnapshot(col("templates"), (snap) => {
+    templates = snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => a.name.localeCompare(b.name, "fr"));
+    render();
+  }));
   render();
 });
 
 // ---------- Rendu ----------
-const TITLES = { seance: "Séance", historique: "Historique", exercices: "Exercices" };
+const TITLES = { lancer: "Lancer", programmes: "Programmes", progres: "Progrès" };
+let editing = null;      // programme en cours d'édition (brouillon local)
+let pickerTarget = "session";
+let progEx = null;       // exercice affiché dans Progrès
+let progMetric = "max";  // max | e1rm | volume
+let progSel = null;      // index du point sélectionné sur le graphe
 
 function render() {
   if (!uid) return;
   $("#title").textContent = TITLES[tab];
   document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
   const view = $("#view");
-  // Ne pas écraser un champ en cours de saisie (ex. temps de repos dans Exercices).
-  const focused = document.activeElement;
-  if (focused && view.contains(focused) && focused.matches("input[data-rest]")) return;
-  view.innerHTML = tab === "seance" ? viewSeance() : tab === "historique" ? viewHistorique() : viewExercices();
+  // Ne pas redessiner pendant une saisie : on le fera à la sortie du champ.
+  if (view.contains(document.activeElement) && document.activeElement.matches("input")) { pendingRender = true; return; }
+  pendingRender = false;
+  view.innerHTML = tab === "lancer" ? viewLancer() : tab === "programmes" ? viewProgrammes() : viewProgres();
 }
+let pendingRender = false;
+document.addEventListener("focusout", () => setTimeout(() => { if (pendingRender) render(); }));
 
 function lastTime(exId, excludeId) {
   for (const s of sessions) {
@@ -107,24 +119,34 @@ function draftFor(item, sid) {
   return drafts[item.key];
 }
 
-function viewSeance() {
+const restOf = (it) => it.rest ?? exById(it.exId)?.rest ?? DEFAULT_REST;
+
+// ----- Lancer -----
+function viewLancer() {
   const s = active();
-  if (!s) {
-    const last = sessions.find((x) => x.finished);
-    return `
-      <button data-act="start" class="primary big full">Démarrer une séance</button>
-      ${last ? `<p class="muted center">Dernière séance : ${fmtDate(last.date)} · ${(last.items || []).length} exercice(s)</p>` : ""}`;
-  }
+  if (s) return viewSeance(s);
+  return `
+    ${templates.map((t) => `
+      <section class="card">
+        <div class="card-head"><h3>${esc(t.name)}</h3></div>
+        <p class="muted small">${t.items.map((i) => `${esc(i.name)} ${i.sets}×`).join(" · ") || "Aucun exercice"}</p>
+        <button data-act="start" data-id="${t.id}" class="primary full">Lancer</button>
+      </section>`).join("")}
+    ${templates.length ? "" : `<p class="muted center">Crée un programme dans l'onglet Programmes pour le lancer ici.</p>`}
+    <button data-act="start" class="full">Séance libre</button>`;
+}
+
+function viewSeance(s) {
   const items = s.items || [];
   return `
-    <p class="muted">Commencée ${fmtDate(s.date)} à ${new Date(s.date).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</p>
+    <p class="muted">${s.name ? `<b>${esc(s.name)}</b> · ` : ""}commencée à ${new Date(s.date).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}</p>
     ${items.map((it, i) => {
       const d = draftFor(it, s.id);
       const last = lastTime(it.exId, s.id);
-      const rest = exById(it.exId)?.rest ?? DEFAULT_REST;
+      const done = it.target && it.sets.length >= it.target;
       return `
-      <section class="card">
-        <div class="card-head"><h3>${esc(it.name)}</h3><button data-act="rm-item" data-i="${i}" class="ghost">✕</button></div>
+      <section class="card${done ? " done" : ""}">
+        <div class="card-head"><h3>${esc(it.name)}</h3><span class="muted small">${it.target ? `${it.sets.length}/${it.target}` : ""}</span><button data-act="rm-item" data-i="${i}" class="ghost">✕</button></div>
         ${last ? `<p class="muted small">Dernière fois : ${last.map(fmtSet).join(" · ")}</p>` : ""}
         <ol class="sets">
           ${it.sets.map((st, j) => `<li><span class="muted">Série ${j + 1}</span><b>${fmtSet(st)}</b><button data-act="rm-set" data-i="${i}" data-j="${j}" class="ghost small">✕</button></li>`).join("")}
@@ -134,27 +156,46 @@ function viewSeance() {
           <label><input type="number" inputmode="numeric" data-draft="${it.key}" data-f="r" value="${esc(d.r)}" placeholder="0"><span>reps</span></label>
           <button data-act="add-set" data-i="${i}" class="primary">✓</button>
         </div>
-        <p class="muted small">Repos : ${rest} s</p>
+        <p class="muted small">Repos : ${restOf(it)} s</p>
       </section>`;
     }).join("")}
-    <button data-act="open-picker" class="full">+ Ajouter un exercice</button>
+    <button data-act="open-picker" data-target="session" class="full">+ Ajouter un exercice</button>
     <button data-act="finish" class="primary full">Terminer la séance</button>
     <button data-act="cancel" class="ghost full danger">Supprimer la séance</button>`;
 }
 
-function viewHistorique() {
-  const done = sessions.filter((s) => s.finished);
-  if (!done.length) return `<p class="muted center">Aucune séance terminée.</p>`;
-  return done.map((s) => {
-    const items = s.items || [];
-    const dur = s.end ? Math.round((s.end - s.date) / 60000) : null;
-    return `
-    <details class="card">
-      <summary><b>${fmtDate(s.date)}</b><span class="muted small">${items.length} exo${items.length > 1 ? "s" : ""}${dur ? ` · ${dur} min` : ""}</span></summary>
-      ${items.map((it) => `<div class="hist-item"><b>${esc(it.name)}</b><p class="muted small">${it.sets.map(fmtSet).join(" · ") || "—"}</p></div>`).join("")}
-      <button data-act="del-session" data-id="${s.id}" class="ghost danger small">Supprimer</button>
-    </details>`;
-  }).join("");
+// ----- Programmes -----
+function viewProgrammes() {
+  if (editing) return viewEditor();
+  return `
+    ${templates.map((t) => `
+      <section class="card">
+        <div class="card-head"><h3>${esc(t.name)}</h3>
+          <span><button data-act="edit-tpl" data-id="${t.id}" class="ghost small">Modifier</button><button data-act="del-tpl" data-id="${t.id}" class="ghost small danger">✕</button></span></div>
+        ${t.items.map((i) => `<p class="muted small">${esc(i.name)} · ${i.sets} séries · ${i.rest} s</p>`).join("")}
+      </section>`).join("")}
+    <button data-act="new-tpl" class="primary full">+ Nouveau programme</button>
+    <h2 class="section">Exercices</h2>
+    <p class="muted small">Le repos indiqué ici sert pour les séances libres.</p>
+    ${viewExercices()}`;
+}
+
+function viewEditor() {
+  const t = editing;
+  return `
+    <input data-tf="name" value="${esc(t.name)}" placeholder="Nom du programme (ex. Push)">
+    ${t.items.map((it, i) => `
+      <section class="card">
+        <div class="card-head"><h3>${esc(it.name)}</h3>
+          <span><button data-act="tpl-move" data-i="${i}" data-d="-1" class="ghost small"${i ? "" : " disabled"}>↑</button><button data-act="tpl-move" data-i="${i}" data-d="1" class="ghost small"${i < t.items.length - 1 ? "" : " disabled"}>↓</button><button data-act="tpl-rm" data-i="${i}" class="ghost small">✕</button></span></div>
+        <div class="add-set">
+          <label><input type="number" inputmode="numeric" data-tf="sets" data-i="${i}" value="${it.sets}"><span>séries</span></label>
+          <label><input type="number" inputmode="numeric" data-tf="rest" data-i="${i}" value="${it.rest}"><span>s repos</span></label>
+        </div>
+      </section>`).join("")}
+    <button data-act="open-picker" data-target="template" class="full">+ Ajouter un exercice</button>
+    <button data-act="save-tpl" class="primary full">Enregistrer</button>
+    <button data-act="cancel-tpl" class="ghost full">Annuler</button>`;
 }
 
 function viewExercices() {
@@ -170,8 +211,89 @@ function viewExercices() {
     </ul>`;
 }
 
+// ----- Progrès -----
+const METRICS = {
+  max: { label: "Charge max", unit: "kg", f: (sets) => Math.max(...sets.map((s) => s.w)) },
+  e1rm: { label: "1RM estimé", unit: "kg", f: (sets) => Math.max(...sets.map((s) => s.w * (1 + s.r / 30))) },
+  volume: { label: "Volume", unit: "kg", f: (sets) => sets.reduce((a, s) => a + s.w * s.r, 0) },
+};
+
+function seriesFor(exId, metric) {
+  const pts = [];
+  for (const s of sessions) {
+    if (!s.finished) continue;
+    const sets = (s.items || []).filter((i) => i.exId === exId).flatMap((i) => i.sets);
+    if (sets.length) pts.push({ t: s.date, v: METRICS[metric].f(sets) });
+  }
+  return pts.reverse(); // chronologique
+}
+
+function viewProgres() {
+  const done = sessions.filter((s) => s.finished);
+  const now = new Date();
+  const month = done.filter((s) => { const d = new Date(s.date); return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(); }).length;
+  const used = exercises.filter((e) => done.some((s) => (s.items || []).some((i) => i.exId === e.id && i.sets.length)));
+  if (!used.some((e) => e.id === progEx)) { progEx = used[0]?.id ?? null; progSel = null; }
+
+  let chart = `<p class="muted center">Termine une séance pour voir tes progrès.</p>`;
+  if (progEx) {
+    const pts = seriesFor(progEx, progMetric);
+    const m = METRICS[progMetric];
+    const best = Math.max(...pts.map((p) => p.v));
+    const sel = pts[progSel ?? pts.length - 1];
+    chart = `
+      <select id="prog-ex">${used.map((e) => `<option value="${e.id}"${e.id === progEx ? " selected" : ""}>${esc(e.name)}</option>`).join("")}</select>
+      <div class="seg">${Object.entries(METRICS).map(([k, v]) => `<button data-act="metric" data-m="${k}" class="${k === progMetric ? "on" : ""}">${v.label}</button>`).join("")}</div>
+      <section class="card">
+        <div class="readout"><b>${fmtW(Math.round(sel.v * 10) / 10)} ${m.unit}</b><span class="muted small">${fmtDate(sel.t)}</span></div>
+        ${chartSvg(pts, progSel ?? pts.length - 1)}
+        <p class="muted small">Record : ${fmtW(Math.round(best * 10) / 10)} ${m.unit} · ${pts.length} séance${pts.length > 1 ? "s" : ""}</p>
+      </section>`;
+  }
+  return `
+    <div class="stats"><div><b>${done.length}</b><span class="muted small">séances</span></div><div><b>${month}</b><span class="muted small">ce mois-ci</span></div></div>
+    ${chart}
+    <h2 class="section">Historique</h2>
+    ${viewHistorique(done)}`;
+}
+
+function chartSvg(pts, selIdx) {
+  const W = 340, H = 170, L = 40, R = 12, T = 12, B = 22;
+  const vs = pts.map((p) => p.v);
+  let lo = Math.min(...vs), hi = Math.max(...vs);
+  if (lo === hi) { lo -= 5; hi += 5; }
+  const pad = (hi - lo) * 0.1; lo = Math.max(0, lo - pad); hi += pad;
+  const t0 = pts[0].t, t1 = pts.at(-1).t;
+  const x = (t) => (t1 === t0 ? (L + W - R) / 2 : L + ((t - t0) / (t1 - t0)) * (W - L - R));
+  const y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+  const grid = [0, 0.5, 1].map((f) => { const v = lo + f * (hi - lo); return `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" class="grid"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${Math.round(v)}</text>`; }).join("");
+  const d = (ms) => new Date(ms).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+  const line = pts.map((p, i) => `${i ? "L" : "M"}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join("");
+  return `<svg viewBox="0 0 ${W} ${H}" class="chart" role="img" aria-label="Évolution">
+    ${grid}
+    <text x="${L}" y="${H - 4}">${d(t0)}</text>${t1 !== t0 ? `<text x="${W - R}" y="${H - 4}" text-anchor="end">${d(t1)}</text>` : ""}
+    <path d="${line}" class="line"/>
+    ${pts.map((p, i) => `<circle cx="${x(p.t)}" cy="${y(p.v)}" r="${i === selIdx ? 6 : 4}" class="pt${i === selIdx ? " sel" : ""}"/>`).join("")}
+    ${pts.map((p, i) => `<rect data-act="pt" data-i="${i}" x="${x(p.t) - 14}" y="${T}" width="28" height="${H - T - B}" fill="transparent"/>`).join("")}
+  </svg>`;
+}
+
+function viewHistorique(done) {
+  if (!done.length) return `<p class="muted center">Aucune séance terminée.</p>`;
+  return done.map((s) => {
+    const items = s.items || [];
+    const dur = s.end ? Math.round((s.end - s.date) / 60000) : null;
+    return `
+    <details class="card">
+      <summary><b>${fmtDate(s.date)}${s.name ? ` · ${esc(s.name)}` : ""}</b><span class="muted small">${items.length} exo${items.length > 1 ? "s" : ""}${dur ? ` · ${dur} min` : ""}</span></summary>
+      ${items.map((it) => `<div class="hist-item"><b>${esc(it.name)}</b><p class="muted small">${it.sets.map(fmtSet).join(" · ") || "—"}</p></div>`).join("")}
+      <button data-act="del-session" data-id="${s.id}" class="ghost danger small">Supprimer</button>
+    </details>`;
+  }).join("");
+}
+
 function renderPicker() {
-  $("#picker-list").innerHTML = exercises.map((e) => `<li data-act="pick" data-id="${e.id}">${esc(e.name)}<span class="muted small">${e.rest ?? DEFAULT_REST} s</span></li>`).join("")
+  $("#picker-list").innerHTML = exercises.map((e) => `<li data-act="pick" data-id="${e.id}">${esc(e.name)}</li>`).join("")
     || `<p class="muted center">Crée ton premier exercice ci-dessus.</p>`;
 }
 
@@ -185,21 +307,27 @@ function createExercise(name) {
   if (!name) return null;
   const id = newId("exercises");
   save(setDoc(ref("exercises", id), { name, rest: DEFAULT_REST, createdAt: Date.now() }));
-  return { id, name };
+  return { id, name, rest: DEFAULT_REST };
 }
 
+const newKey = () => Math.random().toString(36).slice(2);
+
 function addItem(ex) {
+  $("#picker").close();
+  if (pickerTarget === "template") {
+    editing.items.push({ exId: ex.id, name: ex.name, sets: 3, rest: ex.rest ?? DEFAULT_REST });
+    return render();
+  }
   const s = active();
   if (!s) return;
-  const items = [...(s.items || []), { key: Math.random().toString(36).slice(2), exId: ex.id, name: ex.name, sets: [] }];
-  updateItems(s, items);
-  $("#picker").close();
+  updateItems(s, [...(s.items || []), { key: newKey(), exId: ex.id, name: ex.name, rest: ex.rest ?? DEFAULT_REST, sets: [] }]);
 }
 
 const actions = {
-  start() {
-    const id = newId("sessions");
-    save(setDoc(ref("sessions", id), { date: Date.now(), finished: false, items: [] }));
+  start(el) {
+    const t = templates.find((x) => x.id === el.dataset.id);
+    const items = t ? t.items.map((i) => ({ key: newKey(), exId: i.exId, name: i.name, target: i.sets, rest: i.rest, sets: [] })) : [];
+    save(setDoc(ref("sessions", newId("sessions")), { date: Date.now(), finished: false, name: t?.name ?? "", items }));
   },
   finish() {
     const s = active();
@@ -212,7 +340,7 @@ const actions = {
     const s = active();
     if (s && confirm("Supprimer cette séance ?")) { save(deleteDoc(ref("sessions", s.id))); stopTimer(); }
   },
-  "open-picker"() { renderPicker(); $("#new-ex").value = ""; $("#picker").showModal(); },
+  "open-picker"(el) { pickerTarget = el.dataset.target; renderPicker(); $("#new-ex").value = ""; $("#picker").showModal(); },
   "close-picker"() { $("#picker").close(); },
   pick(el) { const ex = exById(el.dataset.id); if (ex) addItem(ex); },
   "create-pick"() { const ex = createExercise($("#new-ex").value); if (ex) addItem(ex); },
@@ -233,7 +361,7 @@ const actions = {
     if (!(r > 0)) return toast("Indique le nombre de reps");
     it.sets.push({ w, r });
     updateItems(s, items);
-    startTimer(exById(it.exId)?.rest ?? DEFAULT_REST);
+    startTimer(restOf(it));
   },
   "rm-set"(el) {
     if (!confirm("Supprimer cette série ?")) return;
@@ -245,6 +373,27 @@ const actions = {
   "del-session"(el) { if (confirm("Supprimer cette séance de l'historique ?")) save(deleteDoc(ref("sessions", el.dataset.id))); },
   "add-ex"() { if (createExercise($("#ex-name").value)) $("#ex-name").value = ""; },
   "del-ex"(el) { if (confirm("Supprimer cet exercice ? (l'historique est conservé)")) save(deleteDoc(ref("exercises", el.dataset.id))); },
+  "new-tpl"() { editing = { name: "", items: [] }; render(); },
+  "edit-tpl"(el) { const t = templates.find((x) => x.id === el.dataset.id); editing = structuredClone(t); render(); },
+  "del-tpl"(el) { if (confirm("Supprimer ce programme ?")) save(deleteDoc(ref("templates", el.dataset.id))); },
+  "cancel-tpl"() { editing = null; render(); },
+  "save-tpl"() {
+    const name = editing.name.trim();
+    if (!name) return toast("Donne un nom au programme");
+    if (!editing.items.length) return toast("Ajoute au moins un exercice");
+    const id = editing.id || newId("templates");
+    save(setDoc(ref("templates", id), { name, items: editing.items, updatedAt: Date.now() }));
+    editing = null;
+    render();
+  },
+  "tpl-rm"(el) { editing.items.splice(+el.dataset.i, 1); render(); },
+  "tpl-move"(el) {
+    const i = +el.dataset.i, j = i + +el.dataset.d;
+    [editing.items[i], editing.items[j]] = [editing.items[j], editing.items[i]];
+    render();
+  },
+  metric(el) { progMetric = el.dataset.m; render(); },
+  pt(el) { progSel = +el.dataset.i; render(); },
   "timer-add"(el) { if (timerEnd) { timerEnd = Math.max(Date.now() + 1000, timerEnd + +el.dataset.s * 1000); timerTotal = Math.max(timerTotal, (timerEnd - Date.now()) / 1000); persistTimer(); updateTimer(); } },
   "timer-stop"() { stopTimer(); },
 };
@@ -259,6 +408,10 @@ document.addEventListener("click", (e) => {
 document.addEventListener("input", (e) => {
   const t = e.target;
   if (t.dataset.draft) (drafts[t.dataset.draft] ||= {})[t.dataset.f] = t.value;
+  if (t.dataset.tf && editing) {
+    if (t.dataset.tf === "name") editing.name = t.value;
+    else editing.items[+t.dataset.i][t.dataset.tf] = Math.max(0, parseInt(t.value, 10) || 0);
+  }
 });
 
 document.addEventListener("change", (e) => {
@@ -267,6 +420,7 @@ document.addEventListener("change", (e) => {
     const v = parseInt(t.value, 10);
     if (v >= 0) save(updateDoc(ref("exercises", t.dataset.rest), { rest: v }));
   }
+  if (t.id === "prog-ex") { progEx = t.value; progSel = null; t.blur(); render(); }
 });
 
 document.addEventListener("keydown", (e) => {
@@ -274,6 +428,7 @@ document.addEventListener("keydown", (e) => {
   if (e.target.id === "ex-name") actions["add-ex"]();
   if (e.target.id === "new-ex") actions["create-pick"]();
 });
+
 
 // ---------- Chrono de repos ----------
 // Basé sur une heure de fin : reste juste même si l'app passe en arrière-plan.

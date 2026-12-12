@@ -105,3 +105,29 @@ dialog::backdrop { background: rgba(0,0,0,.6); }
   bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 100px);
   background: #333b45; padding: 10px 16px; border-radius: 10px; font-size: .9rem; max-width: 90vw;
 }
+
+h2.section { margin: 24px 0 8px; }
+.card.done { border-color: var(--accent); }
+.card-head > span.muted { margin-left: auto; margin-right: 4px; }
+.card-head > span:not(.muted) { display: flex; white-space: nowrap; }
+input[data-tf="name"] { margin-bottom: 12px; font-size: 1.1rem; }
+button:disabled { opacity: .3; }
+
+select {
+  font: inherit; font-size: 16px; color: var(--txt); background: var(--card); border: 1px solid var(--line);
+  border-radius: 10px; padding: 12px; width: 100%; margin-bottom: 10px; -webkit-appearance: none; appearance: none;
+}
+.seg { display: flex; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 3px; margin-bottom: 10px; }
+.seg button { flex: 1; border: 0; background: none; padding: 8px 4px; font-size: .85rem; color: var(--muted); border-radius: 9px; }
+.seg button.on { background: var(--line); color: var(--txt); font-weight: 600; }
+.stats { display: flex; gap: 10px; margin-bottom: 12px; }
+.stats div { flex: 1; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; }
+.stats b { font-size: 1.6rem; }
+.readout { display: flex; align-items: baseline; justify-content: space-between; }
+.readout b { font-size: 1.4rem; }
+.chart { width: 100%; height: auto; display: block; margin: 8px 0; }
+.chart text { fill: var(--muted); font-size: 11px; }
+.chart .grid { stroke: var(--line); stroke-width: 1; }
+.chart .line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart .pt { fill: var(--accent); stroke: var(--card); stroke-width: 2; }
+.chart .pt.sel { fill: var(--txt); }
