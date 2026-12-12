@@ -73,7 +73,9 @@ export async function fetchAllExercises() {
 
 export async function handleAddNewExercise(name, group, currentUserId) {
     if (!currentUserId) return false;
-    return queue(setDoc(doc(exercisesCollection), { name: name, group: group, createdBy: currentUserId }));
+    const ref = doc(exercisesCollection);
+    queue(setDoc(ref, { name: name, group: group, createdBy: currentUserId }));
+    return ref.id;
 }
 
 export async function handleDeleteExercise(exerciseId) {
@@ -84,12 +86,11 @@ export async function handleDeleteExercise(exerciseId) {
 // 2. LOGIQUE MODÈLES
 // ===================================
 
-export async function saveTemplateToFirestore(name, exercises, muscleGroups, currentUserId) {
+export async function saveTemplateToFirestore(data, currentUserId) {
     if (!currentUserId) return false;
-    return queue(setDoc(doc(templatesCollection), {
-        userId: currentUserId, name: name, exercises: exercises,
-        muscleGroups: muscleGroups, createdAt: Timestamp.fromDate(new Date())
-    }));
+    const ref = doc(templatesCollection);
+    queue(setDoc(ref, { ...data, userId: currentUserId, createdAt: Timestamp.fromDate(new Date()) }));
+    return ref.id;
 }
 
 export async function fetchAllTemplates(currentUserId) {
@@ -119,6 +120,10 @@ export async function saveSessionToFirestore(sessionData, currentUserId) {
     const ref = doc(sessionsCollection);
     queue(setDoc(ref, { userId: currentUserId, ...sessionData }));
     return ref.id;
+}
+
+export async function deleteSession(id) {
+    return queue(deleteDoc(doc(db, "sessions", id)));
 }
 
 export async function fetchAllSessionsForComparison(currentUserId) {

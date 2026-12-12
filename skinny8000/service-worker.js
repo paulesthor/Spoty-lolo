@@ -1,5 +1,5 @@
 // Cache de l'app pour démarrer sans réseau. Les données sont gérées par le cache Firestore.
-const CACHE_NAME = 'petit-muscle-v3';
+const CACHE_NAME = 'petit-muscle-v4';
 const FB = 'https://www.gstatic.com/firebasejs/9.6.1/';
 const ASSETS_TO_CACHE = [
     './',
@@ -7,6 +7,7 @@ const ASSETS_TO_CACHE = [
     './style.css',
     './app.js',
     './ui.js',
+    './session.js',
     './store.js',
     './firebase.js',
     './icon.png',
@@ -15,7 +16,6 @@ const ASSETS_TO_CACHE = [
     FB + 'firebase-firestore.js',
     FB + 'firebase-auth.js',
     'https://cdn.jsdelivr.net/npm/chart.js',
-    'https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap'
 ];
 
 self.addEventListener('install', (event) => {

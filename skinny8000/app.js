@@ -1,331 +1,226 @@
-
-
 // ===================================
-// APP.JS - CONTRÔLEUR PRINCIPAL (COMPLET)
+// APP.JS : état, navigation et liaison avec Firebase
 // ===================================
-
 import {
-    auth, db, collection, query, where, orderBy, onSnapshot,
-    Timestamp, onAuthStateChanged, GoogleAuthProvider,
+    auth, Timestamp, onAuthStateChanged, GoogleAuthProvider,
     signInWithPopup, signOut, OAuthProvider, signInWithRedirect
 } from './firebase.js';
-
 import * as store from './store.js';
 import * as ui from './ui.js';
-
-// --- ÉTAT GLOBAL ---
-let currentUserId = null;
-let allUserSessions = [];
-let allUserTemplates = [];
-let allExercisesCache = {};
-let allRestDays = []; // New Global
+import * as session from './session.js';
 
 const SETTINGS_KEY = 'skiny8000-settings';
-let userSettings = {
-    theme: 'theme-marine',
-    defaultSets: 3,
-    showGoals: true,
-    repTarget: '8-10',
-    showRPE: true,
-    calendarRange: 7
+
+const S = {
+    uid: null, email: '',
+    sessions: [], templates: [], exercises: {}, restDays: [], weights: null,
+    settings: { theme: 'theme-marine', defaultSets: 3, defaultRest: 90, repTarget: '8-10', showRPE: true, sound: true }
 };
 
-// --- DOM ELEMENTS ---
-let historyListElement, sidebar, menuToggle, navLinks, loginView, appContainer, loginButton, logoutButton, loginAppleButton;
+let current = null;
+let currentParam = null;
+const TAB_OF = { home: 'home', history: 'history', progress: 'progress', more: 'more', templates: 'more', 'template-edit': 'more', exercises: 'more', settings: 'more' };
 
-// --- AUTH ---
-// --- UTILS ---
+// ---------- Navigation ----------
+function go(view, param = null) {
+    if (current === 'session' && view !== 'session') session.unmount();
+    current = view; currentParam = param;
+    document.querySelectorAll('#main > .view').forEach((v) => { v.hidden = v.id !== `view-${view}`; });
+    document.querySelectorAll('#tabbar button').forEach((b) => b.classList.toggle('active', b.dataset.tab === TAB_OF[view]));
+    window.scrollTo(0, 0);
+    render();
+}
 
-
-// --- AUTH ---
-async function loginWithGoogle() {
-    const provider = new GoogleAuthProvider();
-    try {
-        await signInWithPopup(auth, provider);
-    }
-    catch (error) {
-        console.error(error);
-        alert("Erreur connexion Google.");
+function render() {
+    const el = document.getElementById(`view-${current}`);
+    if (!el) return;
+    switch (current) {
+        case 'home': return ui.renderHome(el, S, A);
+        case 'history': return ui.renderHistory(el, S, A);
+        case 'progress':
+            ui.renderProgress(el, S, A, S.weights);
+            if (S.weights === null) {
+                S.weights = [];
+                store.fetchWeightLog(S.uid).then((w) => { S.weights = w; if (current === 'progress') ui.renderProgress(el, S, A, S.weights); });
+            }
+            return;
+        case 'more': return ui.renderMore(el, S, A);
+        case 'templates': return ui.renderTemplates(el, S, A);
+        case 'template-edit': return ui.renderTemplateEdit(el, S, A, currentParam);
+        case 'exercises': return ui.renderExercises(el, S, A);
+        case 'settings': return ui.renderSettings(el, S, A);
+        case 'session':
+            if (!session.getActive()) return go('home');
+            return session.mount(el, S, A);
     }
 }
 
-async function loginWithApple() {
-    const provider = new OAuthProvider('apple.com');
-    provider.addScope('email'); provider.addScope('name');
-    try { await signInWithRedirect(auth, provider); }
-    catch (error) { console.error(error); alert("Erreur connexion Apple."); }
-}
+// ---------- Actions appelées par les écrans ----------
+const A = {
+    go,
+    getActive: () => session.getActive(),
 
-async function handleLogout() {
-    try { await signOut(auth); } catch (error) { console.error(error); }
-}
+    startSession(templateId) {
+        if (!session.getActive()) {
+            const t = templateId ? S.templates.find((x) => x.id === templateId) : null;
+            session.createSession(S, t || null);
+        }
+        go('session');
+    },
+    resumeSession() { go('session'); },
+    discardSession() {
+        if (!confirm('Abandonner la séance en cours ? Rien ne sera enregistré.')) return;
+        session.clearActive();
+        render();
+    },
+    sessionEnded(msg) {
+        go('home');
+        if (msg) ui.toast(navigator.onLine ? msg : `${msg} sur le téléphone (envoi au retour du réseau)`);
+    },
 
-// --- NAVIGATION ---
-async function onShowView(viewId) {
-    if (viewId === 'home') {
-        ui.loadHomepageData(allUserSessions, allUserTemplates, allRestDays, handleAddRestDay, userSettings.calendarRange);
-    }
-    if (viewId === 'history') {
-        ui.loadHistory(historyListElement, collection(db, "sessions"), currentUserId, query, where, orderBy, onSnapshot);
-    }
-    if (viewId === 'select-template') {
-        ui.loadTemplateSelectionView(allUserTemplates, (t) => {
-            showView('log-session');
-            ui.setupLogSessionView(t, allExercisesCache, allUserSessions, handleSaveSession, userSettings);
-        });
-    }
-    if (viewId === 'create-template') {
-        ui.setupCreateTemplateView(allExercisesCache, handleSaveTemplate);
-    }
-    if (viewId === 'stats') {
-        ui.loadStatsPage(allUserSessions, allUserTemplates);
-    }
-    if (viewId === 'exercises') {
-        ui.loadExerciseDatabasePage(allExercisesCache, handleAddExercise, handleDeleteExercise);
-    }
-    if (viewId === 'edit-templates') {
-        ui.loadEditTemplatesPage(allUserTemplates, allExercisesCache, handleUpdateTemplate, handleDeleteTemplate);
-    }
-
-    // --- VUE PROFIL (CHARGEMENT DU POIDS) ---
-    if (viewId === 'profile') {
-        const weightData = await store.fetchWeightLog(currentUserId);
-        ui.loadProfilePage(weightData, handleSaveWeight);
-    }
-
-    if (viewId === 'settings') {
-        ui.loadSettingsPage(
-            userSettings,
-            (newSetting) => {
-                saveSettings(newSetting);
-                ui.applyBodySettings(userSettings);
-            },
-            () => handleDeleteAllData(),
-            () => handleExportData() // NEW Callback
-        );
-    }
-}
-
-function showView(viewId) { ui.activateView(viewId, onShowView); }
-
-// --- CALLBACKS ---
-
-async function handleSaveSession(sessionData) {
-    const dataToSave = { ...sessionData, date: Timestamp.fromDate(sessionData.date) };
-    const id = store.saveSessionToFirestore(dataToSave, currentUserId);
-    if (id) {
-        allUserSessions = [{ id: await id, userId: currentUserId, ...dataToSave }, ...allUserSessions];
-        alert(navigator.onLine ? "Séance enregistrée !" : "Séance enregistrée sur le téléphone. Elle sera synchronisée au retour du réseau.");
-        showView('history');
+    async saveSession(data) {
+        const toSave = { ...data, date: Timestamp.fromDate(data.date) };
+        const id = await store.saveSessionToFirestore(toSave, S.uid);
+        if (!id) { ui.toast('Erreur : séance non enregistrée'); return false; }
+        S.sessions.unshift({ id, userId: S.uid, ...toSave });
         return true;
+    },
+    async deleteSession(id) {
+        await store.deleteSession(id);
+        S.sessions = S.sessions.filter((s) => s.id !== id);
+        render(); ui.toast('Séance supprimée');
+    },
+
+    async saveTemplate(id, data) {
+        if (id) {
+            const old = S.templates.find((t) => t.id === id) || {};
+            const full = { ...old, ...data, userId: S.uid };
+            delete full.id;
+            await store.handleUpdateTemplate(id, full);
+            S.templates = S.templates.map((t) => (t.id === id ? { id, ...full } : t));
+        } else {
+            const newId = await store.saveTemplateToFirestore(data, S.uid);
+            if (!newId) { ui.toast('Erreur : séance non enregistrée'); return; }
+            S.templates.push({ id: newId, userId: S.uid, ...data });
+        }
+        go('templates'); ui.toast('Séance enregistrée');
+    },
+    async deleteTemplate(id) {
+        await store.handleDeleteTemplate(id);
+        S.templates = S.templates.filter((t) => t.id !== id);
+        go('templates'); ui.toast('Séance supprimée');
+    },
+
+    async addExercise(name, group, silent = false) {
+        const exists = Object.values(S.exercises).some((l) => l.some((e) => e.name.toLowerCase() === name.toLowerCase()));
+        if (exists) { if (!silent) ui.toast('Cet exercice existe déjà'); return; }
+        const id = await store.handleAddNewExercise(name, group, S.uid);
+        if (!id) return;
+        (S.exercises[group] = S.exercises[group] || []).push({ id, name });
+        if (!silent) { render(); ui.toast('Exercice ajouté'); }
+    },
+    async deleteExercise(id) {
+        await store.handleDeleteExercise(id);
+        Object.keys(S.exercises).forEach((g) => {
+            S.exercises[g] = S.exercises[g].filter((e) => e.id !== id);
+            if (!S.exercises[g].length) delete S.exercises[g];
+        });
+        render();
+    },
+
+    async addRestDay() {
+        const d = new Date();
+        await store.addRestDay(S.uid, d);
+        S.restDays.push({ userId: S.uid, date: Timestamp.fromDate(d) });
+        render(); ui.toast('Jour de repos noté');
+    },
+    async saveWeight(w) {
+        await store.saveWeightEntry(w, S.uid);
+        (S.weights = S.weights || []).push({ weight: w, date: Timestamp.fromDate(new Date()) });
+        render(); ui.toast('Poids noté');
+    },
+
+    saveSettings(patch) {
+        S.settings = { ...S.settings, ...patch };
+        localStorage.setItem(SETTINGS_KEY, JSON.stringify(S.settings));
+        applyTheme();
+    },
+    async exportData() {
+        const data = await store.exportAllUserData(S.uid);
+        if (!data) { ui.toast('Export impossible (réseau ?)'); return; }
+        const a = document.createElement('a');
+        a.href = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(data, null, 2));
+        a.download = `petit-muscle_export_${ui.dayKey(new Date())}.json`;
+        document.body.appendChild(a); a.click(); a.remove();
+    },
+    async deleteAll() {
+        if (prompt('Pour tout supprimer, tape SUPPRIMER :') !== 'SUPPRIMER') return;
+        if (await store.deleteAllUserData(S.uid)) {
+            session.clearActive();
+            await loadData();
+            go('home'); ui.toast('Données supprimées');
+        } else ui.toast('Suppression impossible (réseau ?)');
+    },
+    async logout() {
+        if (!confirm('Se déconnecter ?')) return;
+        try { await signOut(auth); } catch (e) { console.error(e); }
     }
-    alert("Erreur enregistrement.");
-    return false;
+};
+
+// ---------- Données ----------
+function applyTheme() {
+    document.body.classList.remove('theme-marine', 'theme-charbon', 'theme-light');
+    document.body.classList.add(S.settings.theme === 'theme-light' ? 'theme-light' : 'theme-marine');
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.content = S.settings.theme === 'theme-light' ? '#f3f4f6' : '#0e1116';
 }
 
-async function handleSaveTemplate(name, exercises, muscles) {
-    if (await store.saveTemplateToFirestore(name, exercises, muscles, currentUserId)) {
-        alert("Modèle sauvegardé !");
-        allUserTemplates = await store.fetchAllTemplates(currentUserId);
-        showView('home');
-    } else { alert("Erreur enregistrement."); }
-}
-
-async function handleAddExercise(name, group) {
-    if (await store.handleAddNewExercise(name, group, currentUserId)) {
-        allExercisesCache = await store.fetchAllExercises();
-        ui.loadExerciseDatabasePage(allExercisesCache, handleAddExercise, handleDeleteExercise);
-    }
-}
-
-async function handleDeleteExercise(id) {
-    if (await store.handleDeleteExercise(id)) {
-        allExercisesCache = await store.fetchAllExercises();
-        ui.loadExerciseDatabasePage(allExercisesCache, handleAddExercise, handleDeleteExercise);
-    }
-}
-
-async function handleUpdateTemplate(id, data) {
-    const s = await store.handleUpdateTemplate(id, data);
-    if (s) allUserTemplates = await store.fetchAllTemplates(currentUserId);
-    return s;
-}
-
-async function handleDeleteTemplate(id) {
-    const s = await store.handleDeleteTemplate(id);
-    if (s) allUserTemplates = await store.fetchAllTemplates(currentUserId);
-    return s;
-}
-
-// --- CALLBACK SAUVEGARDE POIDS ---
-async function handleSaveWeight(weight) {
-    const success = await store.saveWeightEntry(weight, currentUserId);
-    if (success) {
-        const weightData = await store.fetchWeightLog(currentUserId);
-        ui.loadProfilePage(weightData, handleSaveWeight);
-    } else {
-        alert("Erreur lors de l'enregistrement du poids.");
-    }
-}
-
-async function handleDeleteAllData() {
-    if (prompt('Tapez "SUPPRIMER" pour confirmer :') !== "SUPPRIMER") return;
-    if (await store.deleteAllUserData(currentUserId)) {
-        alert("Données supprimées.");
-        localStorage.removeItem('skiny8000-active-session');
-        await loadUserAppData();
-        showView('home');
-    }
-}
-
-async function handleExportData() {
-    const data = await store.exportAllUserData(currentUserId);
-    if (!data) { alert("Erreur lors de l'export."); return; }
-
-    const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(data, null, 2));
-    const downloadAnchorNode = document.createElement('a');
-    downloadAnchorNode.setAttribute("href", dataStr);
-    downloadAnchorNode.setAttribute("download", "petit-muscle_export_" + new Date().toISOString().split('T')[0] + ".json");
-    document.body.appendChild(downloadAnchorNode);
-    downloadAnchorNode.click();
-    downloadAnchorNode.remove();
-}
-
-// --- CHARGEMENT ---
-function loadSettings() {
-    const saved = localStorage.getItem(SETTINGS_KEY);
-    if (saved) userSettings = { ...userSettings, ...JSON.parse(saved) };
-    ui.applyBodySettings(userSettings);
-}
-
-function saveSettings(newSettings) {
-    userSettings = { ...userSettings, ...newSettings };
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(userSettings));
-}
-
-async function loadUserAppData() {
-    if (!currentUserId) return;
-    allUserSessions = []; allUserTemplates = []; allExercisesCache = {};
-    await store.checkAndSeedDatabase(currentUserId);
-
+async function loadData() {
+    await store.checkAndSeedDatabase(S.uid);
     const [ex, sess, templ, rest] = await Promise.all([
         store.fetchAllExercises(),
-        store.fetchAllSessionsForComparison(currentUserId),
-        store.fetchAllTemplates(currentUserId),
-        store.fetchRestDays(currentUserId)
+        store.fetchAllSessionsForComparison(S.uid),
+        store.fetchAllTemplates(S.uid),
+        store.fetchRestDays(S.uid)
     ]);
-    allExercisesCache = ex; allUserSessions = sess; allUserTemplates = templ; allRestDays = rest;
-
-    ui.loadHomepageData(allUserSessions, allUserTemplates, allRestDays, handleAddRestDay, userSettings.calendarRange);
+    S.exercises = ex;
+    S.sessions = sess.map((s) => ({ ...s, exercises: Array.isArray(s.exercises) ? s.exercises : [] }));
+    S.templates = templ.map((t) => ({ ...t, exercises: Array.isArray(t.exercises) ? t.exercises : [] }));
+    S.restDays = rest;
+    S.weights = null;
+    session.refreshData(S);
 }
 
-async function handleAddRestDay(date) {
-    if (await store.addRestDay(currentUserId, date)) {
-        // Reload data to refresh UI
-        allRestDays = await store.fetchRestDays(currentUserId);
-        ui.loadHomepageData(allUserSessions, allUserTemplates, allRestDays, handleAddRestDay, userSettings.calendarRange);
-        // showView('home');
-    }
-}
-
-
-// --- INIT ---
+// ---------- Démarrage ----------
 document.addEventListener('DOMContentLoaded', () => {
-    loadSettings();
-    historyListElement = document.getElementById('history-list');
-    sidebar = document.getElementById('sidebar');
-    menuToggle = document.getElementById('menu-toggle');
-    navLinks = document.querySelectorAll('#sidebar nav ul:first-of-type a[data-view]');
-    loginView = document.getElementById('login');
-    appContainer = document.getElementById('app-container');
-    loginButton = document.getElementById('login-google-btn');
-    logoutButton = document.getElementById('logout-btn');
-    loginAppleButton = document.getElementById('login-apple-btn');
+    try { S.settings = { ...S.settings, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}') }; } catch (e) { /* réglages illisibles */ }
+    applyTheme();
 
-    // --- INIT ---
-    // Show loading initially? (Currently just hides appContainer)
+    document.getElementById('login-google-btn').onclick = async () => {
+        try { await signInWithPopup(auth, new GoogleAuthProvider()); }
+        catch (e) { console.error(e); if (e.code !== 'auth/popup-closed-by-user') alert('Connexion Google impossible.'); }
+    };
+    document.getElementById('login-apple-btn').onclick = async () => {
+        const p = new OAuthProvider('apple.com'); p.addScope('email'); p.addScope('name');
+        try { await signInWithRedirect(auth, p); } catch (e) { console.error(e); alert('Connexion Apple impossible.'); }
+    };
+    document.querySelectorAll('#tabbar button').forEach((b) => b.onclick = () => go(b.dataset.tab));
 
-    onAuthStateChanged(auth, (user) => {
+    onAuthStateChanged(auth, async (user) => {
         if (user) {
-            currentUserId = user.uid;
-            appContainer.style.display = 'block';
-            loginView.style.display = 'none';
-            showView('home');
-            loadUserAppData();
+            S.uid = user.uid; S.email = user.email || '';
+            document.getElementById('login').hidden = true;
+            document.getElementById('app').hidden = false;
+            // Séance en cours à la réouverture : on y retourne directement
+            go(session.getActive() ? 'session' : 'home');
+            await loadData();
+            if (current !== 'session') render();
         } else {
-            currentUserId = null;
-            ui.stopHistory();
-            allUserSessions = []; allUserTemplates = []; allExercisesCache = {}; allRestDays = [];
-            appContainer.style.display = 'none';
-            loginView.style.display = 'flex';
-            ui.closeMobileMenu();
+            S.uid = null; S.sessions = []; S.templates = []; S.exercises = {}; S.restDays = []; S.weights = null;
+            if (current === 'session') session.unmount();
+            current = null;
+            document.getElementById('app').hidden = true;
+            document.getElementById('login').hidden = false;
         }
     });
-
-    loginButton.addEventListener('click', loginWithGoogle);
-    loginAppleButton.addEventListener('click', loginWithApple);
-    logoutButton.addEventListener('click', handleLogout);
-    menuToggle.addEventListener('click', () => { sidebar.classList.toggle('open'); menuToggle.classList.toggle('menu-is-open'); });
-
-    navLinks.forEach(link => {
-        link.addEventListener('click', (e) => {
-            e.preventDefault();
-            const viewId = e.target.getAttribute('data-view');
-            if (viewId) showView(viewId);
-        });
-    });
-
-    // --- GESTION DES BOUTONS (Délégation) ---
-    document.body.addEventListener('click', (e) => {
-        const btn = e.target.closest('button');
-        if (!btn) return;
-
-        if (btn.id === 'start-new-session-btn') showView('select-template');
-
-        if (btn.id === 'resume-session-btn') {
-            ui.resumeActiveSession(allExercisesCache, allUserSessions, handleSaveSession, userSettings);
-        }
-
-        if (btn.id === 'discard-session-btn') {
-            if (confirm("Abandonner la séance en cours ?")) {
-                localStorage.removeItem('skiny8000-active-session');
-                ui.loadHomepageData(allUserSessions, allUserTemplates, allRestDays, handleAddRestDay, userSettings.calendarRange);
-            }
-        }
-
-        if (btn.id === 'start-free-session-btn') {
-            showView('log-session');
-            ui.setupLogSessionView(null, allExercisesCache, allUserSessions, handleSaveSession, userSettings);
-        }
-    });
-
-    // --- GESTION DU SWIPE (Menu Latéral) ---
-    let touchStartX = 0;
-    let touchStartY = 0;
-
-    document.addEventListener('touchstart', e => {
-        touchStartX = e.changedTouches[0].clientX;
-        touchStartY = e.changedTouches[0].clientY;
-    }, { passive: true });
-
-    document.addEventListener('touchend', e => {
-        const touchEndX = e.changedTouches[0].clientX;
-        const touchEndY = e.changedTouches[0].clientY;
-
-        const xDiff = touchEndX - touchStartX;
-        const yDiff = Math.abs(touchEndY - touchStartY);
-
-        // Si on scroll verticalement (Y > X), on annule le swipe latéral pour ne pas bloquer le scroll
-        if (yDiff > Math.abs(xDiff)) return;
-
-        // OUVERTURE : Doit commencer au BORD GAUCHE (max 40px) et glisser assez loin (> 60px)
-        if (touchStartX < 40 && xDiff > 60 && !sidebar.classList.contains('open')) {
-            ui.openMobileMenu();
-        }
-
-        // FERMETURE : Peut se faire n'importe où si le menu est déjà ouvert
-        if (xDiff < -60 && sidebar.classList.contains('open')) {
-            ui.closeMobileMenu();
-        }
-    }, { passive: true });
 });
