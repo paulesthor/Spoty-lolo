@@ -10,7 +10,7 @@
 // 3. Mise en partition : tempo et temps forts, arrondi rythmique,
 //    tonalité, séparation main droite / main gauche -> MusicXML.
 // 4. Affichage (OpenSheetMusicDisplay), écoute, exports MIDI /
-//    MusicXML / PDF et ajout à la bibliothèque.
+//    MusicXML / MuseScore (.mscz) / PDF et ajout à la bibliothèque.
 
 (() => {
 
@@ -200,11 +200,12 @@
     // la note entendue. semis = écart à ajouter pour écrire la partie,
     // fifths = changement d'armure correspondant.
     const SAX_TYPES = {
-        alto: { label: 'Sax alto (Mi♭)', part: 'Saxophone alto', semis: 9, fifths: 3 },
-        tenor: { label: 'Sax ténor (Si♭)', part: 'Saxophone ténor', semis: 14, fifths: 2 },
-        soprano: { label: 'Sax soprano (Si♭)', part: 'Saxophone soprano', semis: 2, fifths: 2 },
-        baritone: { label: 'Sax baryton (Mi♭)', part: 'Saxophone baryton', semis: 21, fifths: 3 },
-        concert: { label: 'Son réel (sans transposition)', part: 'Saxophone (son réel)', semis: 0, fifths: 0 }
+        // diatonic / id / program : pour les exports MusicXML et MuseScore
+        alto: { label: 'Sax alto (Mi♭)', part: 'Saxophone alto', semis: 9, fifths: 3, diatonic: 5, id: 'alto-saxophone', program: 65 },
+        tenor: { label: 'Sax ténor (Si♭)', part: 'Saxophone ténor', semis: 14, fifths: 2, diatonic: 8, id: 'tenor-saxophone', program: 66 },
+        soprano: { label: 'Sax soprano (Si♭)', part: 'Saxophone soprano', semis: 2, fifths: 2, diatonic: 1, id: 'soprano-saxophone', program: 64 },
+        baritone: { label: 'Sax baryton (Mi♭)', part: 'Saxophone baryton', semis: 21, fifths: 3, diatonic: 12, id: 'baritone-saxophone', program: 67 },
+        concert: { label: 'Son réel (sans transposition)', part: 'Saxophone (son réel)', semis: 0, fifths: 0, diatonic: 0, id: 'alto-saxophone', program: 65 }
     };
     const wrapFifths = (f) => (f > 6 ? f - 12 : f < -6 ? f + 12 : f);
 
@@ -499,7 +500,9 @@
                 body += `<attributes><divisions>${DIVISIONS}</divisions><key><fifths>${fifths}</fifths></key>` +
                     `<time><beats>${ts.beats}</beats><beat-type>${ts.beatType}</beat-type></time>` +
                     (staves.length > 1 ? `<staves>${staves.length}</staves>` : '') +
-                    staves.map((s, i) => `<clef number="${i + 1}">${s.clef}</clef>`).join('') + `</attributes>` +
+                    staves.map((s, i) => `<clef number="${i + 1}">${s.clef}</clef>`).join('') +
+                    (opts.sax && opts.sax.semis ? `<transpose><diatonic>${-opts.sax.diatonic}</diatonic><chromatic>${-opts.sax.semis}</chromatic></transpose>` : '') +
+                    `</attributes>` +
                     `<direction placement="above"><direction-type><metronome><beat-unit>${ts.pulseQ === 1.5 ? 'quarter' : 'quarter'}</beat-unit>` +
                     `${ts.pulseQ === 1.5 ? '<beat-unit-dot/>' : ''}<per-minute>${quant.bpm}</per-minute></metronome></direction-type>` +
                     `<sound tempo="${Math.round(quant.bpm * ts.pulseQ)}"/></direction>`;
@@ -552,8 +555,131 @@
         return new Blob([new Uint8Array([...header, ...trackHeader, ...track])], { type: 'audio/midi' });
     };
 
+    // Fichier MuseScore (.mscx, format de MuseScore 3, que MuseScore 4 ouvre
+    // aussi). Mêmes notes et même découpage que la partition affichée.
+    // MuseScore garde la note réellement entendue (pitch, tpc) et, pour un
+    // instrument transpositeur, l'orthographe écrite (tpc2).
+    const TPC_BASE = { F: 13, C: 14, G: 15, D: 16, A: 17, E: 18, B: 19 };
+    const tpcOf = (midi, fifths) => { const { step, alter } = spell(midi, fifths); return TPC_BASE[step] + 7 * alter; };
+    const gcd = (a, b) => (b ? gcd(b, a % b) : Math.abs(a) || 1);
+    const fraction = (units) => { const den = 4 * DIVISIONS, g = gcd(units, den); return `${units / g}/${den / g}`; };
+
+    const buildMscx = (quant, opts) => {
+        const { ts } = quant;
+        const mUnits = ts.measureQ * DIVISIONS;
+        const lastEnd = quant.notes.reduce((m, n) => Math.max(m, n.end), 0);
+        const measures = Math.max(1, Math.ceil(lastEnd * DIVISIONS / mUnits));
+        const totalUnits = measures * mUnits;
+        const sax = opts.sax && opts.sax.semis ? opts.sax : null;
+        const writtenFifths = opts.fifths;
+        const concertFifths = sax ? wrapFifths(writtenFifths - sax.fifths) : writtenFifths;
+        // quant.notes = son réel ; la répartition par portée suit buildMusicXml
+        let staves;
+        if (opts.staves === 'piano') {
+            staves = [{ clef: 'G', notes: quant.notes.filter(n => n.pitch >= opts.split) },
+                      { clef: 'F', notes: quant.notes.filter(n => n.pitch < opts.split) }];
+        } else {
+            const ps = quant.notes.map(n => n.pitch + (sax ? sax.semis : 0)).sort((a, b) => a - b);
+            const median = ps.length ? ps[ps.length >> 1] : 60;
+            const treble = opts.clef ? opts.clef === 'G' : median >= 55;
+            staves = [{ clef: treble ? 'G' : 'F', notes: quant.notes }];
+        }
+        const part = opts.partName || (opts.staves === 'piano' ? 'Piano' : 'Mélodie');
+        const instrumentId = sax ? sax.id : opts.sax ? opts.sax.id : 'piano';
+        const program = opts.sax ? opts.sax.program : 0;
+
+        const staffXml = staves.map((st, si) => {
+            // Morceaux écrivables : un événement coupé aux barres et en valeurs simples
+            const pieces = [];
+            for (const e of staffEvents(st.notes, totalUnits)) {
+                let pos = e.start;
+                const end = e.start + e.dur;
+                const chunk = [];
+                while (pos < end) {
+                    const m = Math.floor(pos / mUnits);
+                    const segEnd = Math.min(end, (m + 1) * mUnits);
+                    for (const [units, type, dotted] of splitDuration(segEnd - pos)) {
+                        chunk.push({ m, tick: pos - m * mUnits, type, dotted, pitches: e.pitches });
+                        pos += units;
+                    }
+                }
+                if (e.pitches) chunk.forEach((pc, k) => { pc.next = chunk[k + 1]; pc.prev = chunk[k - 1]; });
+                pieces.push(...chunk);
+            }
+            const location = (from, to, sign) => {
+                const dm = (to.m - from.m) * sign, df = (to.tick - from.tick) * sign;
+                return `<location>${dm ? `<measures>${dm}</measures>` : ''}${df ? `<fractions>${fraction(df)}</fractions>` : ''}</location>`;
+            };
+            let xml = `<Staff id="${si + 1}">`;
+            if (si === 0) {
+                xml += `<VBox><height>10</height><Text><style>Title</style><text>${xmlEscape(opts.title)}</text></Text>` +
+                       `<Text><style>Composer</style><text>Transcription automatique</text></Text></VBox>`;
+            }
+            for (let m = 0; m < measures; m++) {
+                xml += '<Measure><voice>';
+                if (m === 0) {
+                    xml += `<Clef><concertClefType>${st.clef}</concertClefType><transposingClefType>${st.clef}</transposingClefType></Clef>`;
+                    if (writtenFifths) xml += `<KeySig><accidental>${writtenFifths}</accidental></KeySig>`;
+                    xml += `<TimeSig><sigN>${ts.beats}</sigN><sigD>${ts.beatType}</sigD></TimeSig>`;
+                    if (si === 0) {
+                        const dotted = ts.pulseQ === 1.5;
+                        xml += `<Tempo><tempo>${(quant.bpm * ts.pulseQ / 60).toFixed(5)}</tempo><followText>1</followText>` +
+                               `<text><sym>metNoteQuarterUp</sym>${dotted ? '<sym>metAugmentationDot</sym>' : ''} = ${quant.bpm}</text></Tempo>`;
+                    }
+                }
+                const inMeasure = pieces.filter(pc => pc.m === m);
+                if (inMeasure.every(pc => !pc.pitches)) {
+                    xml += `<Rest><durationType>measure</durationType><duration>${ts.beats}/${ts.beatType}</duration></Rest>`;
+                } else {
+                    for (const pc of inMeasure) {
+                        const dur = (pc.dotted ? '<dots>1</dots>' : '') + `<durationType>${pc.type}</durationType>`;
+                        if (!pc.pitches) { xml += `<Rest>${dur}</Rest>`; continue; }
+                        xml += `<Chord>${dur}`;
+                        for (const p of pc.pitches) {
+                            const tie = (pc.next ? `<Spanner type="Tie"><Tie></Tie><next>${location(pc, pc.next, 1)}</next></Spanner>` : '') +
+                                        (pc.prev ? `<Spanner type="Tie"><prev>${location(pc, pc.prev, 1)}</prev></Spanner>` : '');
+                            xml += `<Note>${tie}<pitch>${p}</pitch><tpc>${tpcOf(p, concertFifths)}</tpc>` +
+                                   (sax ? `<tpc2>${tpcOf(p + sax.semis, writtenFifths)}</tpc2>` : '') + '</Note>';
+                        }
+                        xml += '</Chord>';
+                    }
+                }
+                if (m === measures - 1) xml += '<BarLine><subtype>end</subtype></BarLine>';
+                xml += '</voice></Measure>';
+            }
+            return xml + '</Staff>';
+        }).join('\n');
+
+        const partStaves = staves.map((st, si) =>
+            `<Staff id="${si + 1}"><StaffType group="pitched"><name>stdNormal</name></StaffType>` +
+            (staves.length > 1 && si === 0 ? `<bracket type="1" span="${staves.length}" col="0"/><barLineSpan>${staves.length}</barLineSpan>` : '') +
+            `</Staff>`).join('');
+        return `<?xml version="1.0" encoding="UTF-8"?>
+<museScore version="3.01">
+<programVersion>3.2.3</programVersion>
+<Score>
+<Division>480</Division>
+<metaTag name="workTitle">${xmlEscape(opts.title)}</metaTag>
+<metaTag name="composer">Transcription automatique</metaTag>
+<Part>${partStaves}<trackName>${xmlEscape(part)}</trackName><Instrument id="${instrumentId}"><longName>${xmlEscape(part)}</longName><trackName>${xmlEscape(part)}</trackName>` +
+            (sax ? `<transposeDiatonic>${-sax.diatonic}</transposeDiatonic><transposeChromatic>${-sax.semis}</transposeChromatic>` : '') +
+            `<Channel><program value="${program}"/><synti>Fluid</synti></Channel></Instrument></Part>
+${staffXml}
+</Score>
+</museScore>`;
+    };
+
+    // .mscz = archive zip contenant le .mscx et un index
+    const buildMscz = async (mscx) => {
+        await loadScript(LIBS.jszip);
+        const zip = new window.JSZip();
+        zip.file('META-INF/container.xml', '<?xml version="1.0" encoding="UTF-8"?>\n<container><rootfiles><rootfile full-path="partition.mscx"/></rootfiles></container>');
+        zip.file('partition.mscx', mscx);
+        return zip.generateAsync({ type: 'blob', mimeType: 'application/x-musescore', compression: 'DEFLATE' });
+    };
+
     // Exposé pour les tests et le débogage depuis la console
-    window.TranscriptionEngine = { pitchTrack, framesToNotes, SAX_TYPES, cleanNotes, onsetGroups, estimateTempo, trackBeats, quantize, detectKey, buildMusicXml, buildMidi };
+    window.TranscriptionEngine = { pitchTrack, framesToNotes, SAX_TYPES, cleanNotes, onsetGroups, estimateTempo, trackBeats, quantize, detectKey, buildMusicXml, buildMscx, buildMidi };
 
     // =======================================================
     // |                      INTERFACE                       |
@@ -774,9 +900,11 @@
                 opts.staves = 'single';
                 opts.clef = 'G';
                 opts.partName = sax.part;
+                opts.sax = sax;
                 written = { ...state.quant, notes: state.quant.notes.map(n => ({ ...n, pitch: n.pitch + sax.semis })) };
             }
             state.xml = buildMusicXml(written, opts);
+            state.mscx = buildMscx(state.quant, opts);
             state.cleanNotes = notes;
             const duration = notes[notes.length - 1].end;
             const lowest = Math.min(...notes.map(n => n.pitch)), highest = Math.max(...notes.map(n => n.pitch));
@@ -898,6 +1026,15 @@
         $('tr-export-xml').addEventListener('click', () => {
             if (state.xml) download(new Blob([state.xml], { type: 'application/vnd.recordare.musicxml+xml' }), safeName() + '.musicxml');
         });
+        $('tr-export-mscz').addEventListener('click', async () => {
+            if (!state.mscx) return;
+            try {
+                download(await buildMscz(state.mscx), safeName() + '.mscz');
+            } catch (e) {
+                console.error(e);
+                setStatus('Création du fichier MuseScore impossible : ' + e.message);
+            }
+        });
 
         // Compte rendu : un seul fichier .zip avec l'enregistrement, la partition
         // (PDF, MusicXML, MIDI), les notes brutes et les réglages, pour analyser
@@ -917,6 +1054,7 @@
                 const zip = new window.JSZip();
                 zip.file(`enregistrement.${audioExtension(state.blob)}`, state.blob);
                 zip.file('partition.musicxml', state.xml);
+                zip.file('partition.mscx', state.mscx);
                 zip.file('partition.mid', buildMidi(state.quant));
                 try {
                     zip.file('partition.pdf', await buildPdf());
