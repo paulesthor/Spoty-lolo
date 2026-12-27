@@ -3,8 +3,10 @@
 // =======================================================
 // Module autonome : n'utilise ni ne modifie rien dans app.js.
 // 1. Enregistrement au micro ou import d'un fichier audio.
-// 2. Transcription des notes du piano dans le navigateur
-//    (Onsets and Frames, Google Magenta).
+// 2. Transcription des notes dans le navigateur :
+//    - piano : Onsets and Frames (Google Magenta) ;
+//    - saxophone (une note à la fois) : détection de hauteur (YIN),
+//      avec transposition pour sax alto, ténor, soprano ou baryton.
 // 3. Mise en partition : tempo et temps forts, arrondi rythmique,
 //    tonalité, séparation main droite / main gauche -> MusicXML.
 // 4. Affichage (OpenSheetMusicDisplay), écoute, exports MIDI /
@@ -58,6 +60,153 @@
             pitch: n.pitch, start: n.startTime, end: n.endTime, velocity: (n.velocity || 80) / 127
         }));
     };
+
+    // ---------- Saxophone : une note à la fois ----------
+
+    // Décode n'importe quel fichier audio en mono à la fréquence voulue
+    const decodeMono = async (blob, sampleRate) => {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        const ctx = new Ctx();
+        const decoded = await ctx.decodeAudioData(await blob.arrayBuffer());
+        ctx.close();
+        const offline = new OfflineAudioContext(1, Math.ceil(decoded.duration * sampleRate), sampleRate);
+        const src = offline.createBufferSource();
+        src.buffer = decoded;
+        src.connect(offline.destination);
+        src.start();
+        return (await offline.startRendering()).getChannelData(0);
+    };
+
+    // Hauteur de chaque instant par la méthode YIN (comme un accordeur) :
+    // [{ time (s), rms, midi (décimal) | null }]
+    const SAX_SR = 11025;           // suffit jusqu'aux aigus du soprano
+    const pitchTrack = async (audio, onProgress) => {
+        const W = 512, HOP = 128, MIN_F = 60, MAX_F = 1500;
+        const maxLag = Math.ceil(SAX_SR / MIN_F), minLag = Math.floor(SAX_SR / MAX_F);
+        const d = new Float32Array(maxLag + 2);
+        const frames = [];
+        const total = Math.max(0, Math.floor((audio.length - W - maxLag - 1) / HOP));
+        for (let f = 0; f < total; f++) {
+            const off = f * HOP;
+            let energy = 0;
+            for (let i = 0; i < W; i++) energy += audio[off + i] * audio[off + i];
+            const rms = Math.sqrt(energy / W);
+            let midi = null;
+            if (rms > 1e-3) {
+                // Fonction de différence normalisée : creux = période du son
+                let running = 0;
+                for (let tau = 1; tau <= maxLag + 1; tau++) {
+                    let sum = 0;
+                    for (let i = 0; i < W; i++) {
+                        const x = audio[off + i] - audio[off + i + tau];
+                        sum += x * x;
+                    }
+                    running += sum;
+                    d[tau] = running ? sum * tau / running : 1;
+                }
+                let tau = -1;
+                for (let t = minLag; t <= maxLag; t++) {
+                    if (d[t] < 0.15) {
+                        while (t + 1 <= maxLag && d[t + 1] < d[t]) t++;
+                        tau = t;
+                        break;
+                    }
+                }
+                if (tau > 0) {
+                    // Interpolation parabolique pour affiner la période
+                    const a = d[tau - 1], b = d[tau], c = d[tau + 1];
+                    const shift = (a - c) / (2 * (a - 2 * b + c) || 1);
+                    const freq = SAX_SR / (tau + (Math.abs(shift) < 1 ? shift : 0));
+                    midi = 69 + 12 * Math.log2(freq / 440);
+                }
+            }
+            frames.push({ time: (off + W / 2) / SAX_SR, rms, midi });
+            if (f % 400 === 0) {
+                onProgress(f / total);
+                await new Promise(r => setTimeout(r)); // laisse l'écran se rafraîchir
+            }
+        }
+        return { frames, dt: HOP / SAX_SR };
+    };
+
+    // Instants -> notes : une note change quand la hauteur change durablement,
+    // après un silence, ou quand le son retombe puis repart (coup de langue).
+    const framesToNotes = (frames, dt) => {
+        const levels = frames.map(f => f.rms).sort((a, b) => a - b);
+        const loud = levels[Math.floor(levels.length * 0.95)] || 0;
+        const gate = Math.max(0.004, loud * 0.08);
+        const voiced = frames.map(f => f.midi !== null && f.rms >= gate);
+        // Un instrument un peu désaccordé : on recentre sur les demi-tons
+        const deviations = frames.filter((f, i) => voiced[i]).map(f => f.midi - Math.round(f.midi)).sort((a, b) => a - b);
+        const tuning = deviations.length ? deviations[deviations.length >> 1] : 0;
+        // Médiane glissante : efface les sauts d'octave isolés et le vibrato
+        const smooth = frames.map((f, i) => {
+            if (!voiced[i]) return null;
+            const win = [];
+            for (let k = i - 3; k <= i + 3; k++) if (k >= 0 && k < frames.length && voiced[k]) win.push(frames[k].midi - tuning);
+            win.sort((a, b) => a - b);
+            return Math.round(win[win.length >> 1]);
+        });
+
+        const notes = [];
+        let cur = null, pending = null, pendingCount = 0, silent = 0, dipped = false;
+        const close = (end) => {
+            if (cur && end - cur.start >= 0.07) {
+                notes.push({ pitch: cur.pitch, start: cur.start, end, velocity: Math.min(1, cur.peak / (loud || 1)) });
+            }
+            cur = null; pending = null; pendingCount = 0; dipped = false;
+        };
+        frames.forEach((f, i) => {
+            const p = smooth[i];
+            if (p === null) {
+                if (cur && ++silent >= 3) close(frames[i - silent + 1].time);
+                return;
+            }
+            silent = 0;
+            if (!cur) { cur = { pitch: p, start: f.time, peak: f.rms }; return; }
+            // Coup de langue sur la même note : le son retombe puis repart
+            if (f.rms < cur.peak * 0.45) dipped = true;
+            else if (dipped && f.rms > cur.peak * 0.7) {
+                close(f.time);
+                cur = { pitch: p, start: f.time, peak: f.rms };
+                return;
+            }
+            if (p === cur.pitch) {
+                pending = null; pendingCount = 0;
+                cur.peak = Math.max(cur.peak, f.rms);
+                return;
+            }
+            // Nouvelle hauteur : il faut qu'elle tienne ~45 ms pour compter
+            if (p === pending) pendingCount++;
+            else { pending = p; pendingCount = 1; }
+            if (pendingCount >= 4) {
+                const start = frames[i - pendingCount + 1].time;
+                close(start);
+                cur = { pitch: p, start, peak: f.rms };
+            }
+        });
+        if (cur) close(frames[frames.length - 1].time + dt);
+        return notes;
+    };
+
+    const transcribeSax = async (blob, onStep) => {
+        onStep('Décodage du son...');
+        const audio = await decodeMono(blob, SAX_SR);
+        const { frames, dt } = await pitchTrack(audio, (p) => onStep(`Écoute des notes (saxophone)... ${Math.round(p * 100)} %`));
+        return framesToNotes(frames, dt);
+    };
+
+    // Le saxophone est un instrument transpositeur : la note écrite n'est pas
+    // la note entendue. semis = écart à ajouter pour écrire la partie,
+    // fifths = changement d'armure correspondant.
+    const SAX_TYPES = {
+        alto: { label: 'Sax alto (Mi♭)', part: 'Saxophone alto', semis: 9, fifths: 3 },
+        tenor: { label: 'Sax ténor (Si♭)', part: 'Saxophone ténor', semis: 14, fifths: 2 },
+        soprano: { label: 'Sax soprano (Si♭)', part: 'Saxophone soprano', semis: 2, fifths: 2 },
+        baritone: { label: 'Sax baryton (Mi♭)', part: 'Saxophone baryton', semis: 21, fifths: 3 },
+        concert: { label: 'Son réel (sans transposition)', part: 'Saxophone (son réel)', semis: 0, fifths: 0 }
+    };
+    const wrapFifths = (f) => (f > 6 ? f - 12 : f < -6 ? f + 12 : f);
 
     // Nettoyage : notes trop courtes, trop faibles ou hors clavier
     const cleanNotes = (notes, sensitivity) => {
@@ -336,7 +485,8 @@
         } else {
             const pitches = quant.notes.map(n => n.pitch).sort((a, b) => a - b);
             const median = pitches.length ? pitches[pitches.length >> 1] : 60;
-            staves = [{ clef: median >= 55 ? '<sign>G</sign><line>2</line>' : '<sign>F</sign><line>4</line>', notes: quant.notes }];
+            const treble = opts.clef ? opts.clef === 'G' : median >= 55;
+            staves = [{ clef: treble ? '<sign>G</sign><line>2</line>' : '<sign>F</sign><line>4</line>', notes: quant.notes }];
         }
         const events = staves.map(s => staffEvents(s.notes, totalUnits));
 
@@ -365,7 +515,7 @@
 <score-partwise version="3.1">
 <work><work-title>${xmlEscape(opts.title)}</work-title></work>
 <identification><creator type="composer">Transcription automatique</creator><encoding><software>Spoti-Lolo</software></encoding></identification>
-<part-list><score-part id="P1"><part-name>${opts.staves === 'piano' ? 'Piano' : ''}</part-name></score-part></part-list>
+<part-list><score-part id="P1"><part-name>${xmlEscape(opts.partName || (opts.staves === 'piano' ? 'Piano' : ''))}</part-name></score-part></part-list>
 <part id="P1">${body}</part>
 </score-partwise>`;
     };
@@ -401,7 +551,7 @@
     };
 
     // Exposé pour les tests et le débogage depuis la console
-    window.TranscriptionEngine = { cleanNotes, onsetGroups, estimateTempo, trackBeats, quantize, detectKey, buildMusicXml, buildMidi };
+    window.TranscriptionEngine = { pitchTrack, framesToNotes, SAX_TYPES, cleanNotes, onsetGroups, estimateTempo, trackBeats, quantize, detectKey, buildMusicXml, buildMidi };
 
     // =======================================================
     // |                      INTERFACE                       |
@@ -413,7 +563,10 @@
         const $ = (id) => document.getElementById(id);
 
         const listenBtn = $('tr-listen');
+        const listenSaxBtn = $('tr-listen-sax');
+        const saxTypeSel = $('tr-sax-type');
         const fileBtn = $('tr-file-go');
+        const fileSaxBtn = $('tr-file-go-sax');
         const recPanel = $('tr-rec-panel');
         const recTime = $('tr-rec-time');
         const recLevel = $('tr-rec-level');
@@ -438,10 +591,17 @@
         const scoreEl = $('tr-score');
         const statusEl = $('tr-status');
 
-        const state = { blob: null, rawNotes: null, quant: null, xml: null, recorder: null, playing: null, osmd: null };
+        const state = { blob: null, rawNotes: null, quant: null, xml: null, recorder: null, playing: null, osmd: null, mode: 'piano' };
+        const MODE_LABELS = { piano: 'piano', sax: 'saxophone' };
         const setStatus = (t) => { statusEl.textContent = t; };
 
         // ---------- Options ----------
+        Object.entries(SAX_TYPES).forEach(([k, t]) => saxTypeSel.insertAdjacentHTML('beforeend', `<option value="${k}">${t.label}</option>`));
+        try { saxTypeSel.value = localStorage.getItem('tr-sax-type') || 'alto'; } catch (e) { /* stockage indisponible */ }
+        saxTypeSel.addEventListener('change', () => {
+            try { localStorage.setItem('tr-sax-type', saxTypeSel.value); } catch (e) { /* stockage indisponible */ }
+            if (state.rawNotes && state.mode === 'sax') renderScore();
+        });
         KEY_CHOICES.forEach(k => keySel.insertAdjacentHTML('beforeend', `<option value="${k.fifths}">${k.label}</option>`));
         for (let m = 48; m <= 67; m++) {
             const name = noteNameFr(m);
@@ -451,7 +611,8 @@
         const refreshOptions = () => {
             sensLabel.textContent = sensInput.value;
             bpmInput.disabled = tempoMode.value !== 'manual';
-            splitSel.disabled = stavesSel.value !== 'piano';
+            stavesSel.disabled = state.mode === 'sax';
+            splitSel.disabled = state.mode === 'sax' || stavesSel.value !== 'piano';
         };
         [sensInput, tempoMode, stavesSel].forEach(el => el.addEventListener('input', refreshOptions));
         refreshOptions();
@@ -467,7 +628,7 @@
             sourceInfo.textContent = label;
             sourceAudio.src = URL.createObjectURL(blob);
             sourceAudio.style.display = 'block';
-            fileBtn.disabled = false;
+            fileBtn.disabled = fileSaxBtn.disabled = false;
         };
 
         fileInput.addEventListener('change', () => {
@@ -476,12 +637,12 @@
             setSource(f, `Fichier : ${f.name}`);
             if (titleInput.value.startsWith('Transcription du ')) titleInput.value = f.name.replace(/\.[^.]+$/, '');
         });
-        fileBtn.addEventListener('click', () => runTranscription());
+        fileBtn.addEventListener('click', () => runTranscription('piano'));
+        fileSaxBtn.addEventListener('click', () => runTranscription('sax'));
 
-        // Le bouton écoute, puis transcrit dès qu'on l'arrête
+        // Chaque bouton écoute, puis transcrit dans son mode dès qu'on l'arrête
         let recTimer = null, levelTimer = null, busy = false;
-        const btn = listenBtn;
-        listenBtn.addEventListener('click', async () => {
+        const startListening = async (btn, mode) => {
             if (state.recorder) { state.recorder.stop(); return; }
             if (busy) return;
             let stream;
@@ -515,11 +676,13 @@
                 recTime.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
             }, 250);
             fileBtn.disabled = true;
+            const other = btn === listenBtn ? listenSaxBtn : listenBtn;
+            other.disabled = true;
             btn.classList.add('tr-recording');
             const idleHtml = btn.innerHTML;
             btn.innerHTML = '<i class="fas fa-stop"></i> J\'ai fini : écrire la partition';
             recPanel.style.display = 'flex';
-            setStatus('J\'écoute… Jouez le morceau puis appuyez sur « J\'ai fini ».');
+            setStatus(`J'écoute (${MODE_LABELS[mode]})… Jouez le morceau puis appuyez sur « J'ai fini ».`);
             recorder.onstop = () => {
                 clearInterval(recTimer); clearInterval(levelTimer);
                 stream.getTracks().forEach(t => t.stop());
@@ -529,18 +692,21 @@
                 state.recorder = null;
                 btn.classList.remove('tr-recording');
                 btn.innerHTML = idleHtml;
+                other.disabled = false;
                 const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
                 setSource(blob, `Enregistrement de ${recTime.textContent}`);
-                runTranscription();
+                runTranscription(mode);
             };
             recorder.start();
-        });
+        };
+        listenBtn.addEventListener('click', () => startListening(listenBtn, 'piano'));
+        listenSaxBtn.addEventListener('click', () => startListening(listenSaxBtn, 'sax'));
 
         // ---------- Transcription ----------
-        const runTranscription = async () => {
+        const runTranscription = async (mode) => {
             if (!state.blob || busy) return;
             busy = true;
-            listenBtn.disabled = fileBtn.disabled = true;
+            listenBtn.disabled = listenSaxBtn.disabled = fileBtn.disabled = fileSaxBtn.disabled = true;
             results.style.display = 'none';
             stopPlayback();
             const t0 = Date.now();
@@ -551,13 +717,17 @@
                 progress.textContent = `${base} (${Math.round((Date.now() - t0) / 1000)} s)`;
             }, 1000);
             try {
-                const notes = await transcribePiano(state.blob, onStep);
+                const notes = mode === 'sax'
+                    ? await transcribeSax(state.blob, onStep)
+                    : await transcribePiano(state.blob, onStep);
                 state.rawNotes = notes;
+                state.mode = mode;
+                refreshOptions();
                 window.TranscriptionEngine.lastNotes = notes; // pour le débogage depuis la console
                 onStep('Écriture de la partition...');
                 await renderScore();
                 state.transcribeSeconds = Math.round((Date.now() - t0) / 1000);
-                setStatus(`Partition écrite en ${state.transcribeSeconds} s.`);
+                setStatus(`Partition écrite (${MODE_LABELS[mode]}) en ${state.transcribeSeconds} s.`);
                 results.scrollIntoView({ behavior: 'smooth', block: 'start' });
             } catch (e) {
                 console.error(e);
@@ -566,8 +736,8 @@
                 clearInterval(tick);
                 progress.style.display = 'none';
                 busy = false;
-                listenBtn.disabled = false;
-                fileBtn.disabled = !state.blob;
+                listenBtn.disabled = listenSaxBtn.disabled = false;
+                fileBtn.disabled = fileSaxBtn.disabled = !state.blob;
             }
         };
 
@@ -591,21 +761,35 @@
             }
             const opts = currentOptions();
             const key = detectKey(notes);
-            opts.fifths = keySel.value === 'auto' ? key.fifths : Number(keySel.value);
+            // state.quant garde le son réel (écoute, MIDI) ; la partition d'un
+            // saxophone est écrite transposée pour l'instrument choisi
+            const sax = state.mode === 'sax' ? SAX_TYPES[saxTypeSel.value] : null;
+            const autoFifths = sax ? wrapFifths(key.fifths + sax.fifths) : key.fifths;
+            opts.fifths = keySel.value === 'auto' ? autoFifths : Number(keySel.value);
             state.quant = quantize(notes, opts);
-            state.xml = buildMusicXml(state.quant, opts);
+            let written = state.quant;
+            if (sax) {
+                opts.staves = 'single';
+                opts.clef = 'G';
+                opts.partName = sax.part;
+                written = { ...state.quant, notes: state.quant.notes.map(n => ({ ...n, pitch: n.pitch + sax.semis })) };
+            }
+            state.xml = buildMusicXml(written, opts);
             state.cleanNotes = notes;
             const duration = notes[notes.length - 1].end;
             const lowest = Math.min(...notes.map(n => n.pitch)), highest = Math.max(...notes.map(n => n.pitch));
             state.analysis = { tempoDetecte: opts.bpm === null, tempo: state.quant.bpm, tonaliteDetectee: key.label,
                                tonaliteUtilisee: keySel.value === 'auto' ? key.label : keySel.selectedOptions[0].text,
                                notesGardees: notes.length, notesBrutes: state.rawNotes.length, dureeSecondes: Math.round(duration * 10) / 10 };
+            state.analysis.mode = MODE_LABELS[state.mode];
+            if (sax) state.analysis.saxophone = sax.label;
             summary.innerHTML =
+                `<span>Mode <strong>${MODE_LABELS[state.mode]}</strong>${sax ? ` · partition pour <strong>${sax.label}</strong>` : ''}</span>` +
                 `<span><strong>${notes.length}</strong> notes</span>` +
                 `<span>Durée <strong>${Math.floor(duration / 60)}:${String(Math.round(duration % 60)).padStart(2, '0')}</strong></span>` +
                 `<span>Tempo ${opts.bpm ? 'choisi' : 'détecté'} <strong>≈ ${state.quant.bpm}</strong></span>` +
-                `<span>Tonalité ${keySel.value === 'auto' ? 'détectée' : 'choisie'} <strong>${keySel.value === 'auto' ? key.label : keySel.selectedOptions[0].text}</strong></span>` +
-                `<span>Notes de <strong>${noteNameFr(lowest)}</strong> à <strong>${noteNameFr(highest)}</strong></span>`;
+                `<span>Tonalité ${keySel.value === 'auto' ? `entendue <strong>${key.label}</strong>` : `choisie <strong>${keySel.selectedOptions[0].text}</strong>`}</span>` +
+                `<span>Notes ${sax ? 'entendues ' : ''}de <strong>${noteNameFr(lowest)}</strong> à <strong>${noteNameFr(highest)}</strong></span>`;
             drawRoll(notes);
             await loadScript(LIBS.osmd);
             scoreEl.innerHTML = '';
@@ -614,6 +798,8 @@
                 drawPartNames: false, backend: 'svg'
             });
             await state.osmd.load(state.xml);
+            // Sur téléphone, la partition est dessinée plus petite pour tenir en largeur
+            state.osmd.zoom = scoreEl.clientWidth < 600 ? 0.6 : 1;
             state.osmd.render();
         };
 

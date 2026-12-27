@@ -500,11 +500,22 @@
             <div class="main-container tr-container">
                 <div class="card tr-card">
                     <h2 class="tr-title"><i class="fas fa-music"></i> Jouez, l'app écrit la partition</h2>
-                    <p class="tr-intro">Appuyez sur le bouton, jouez votre morceau au piano, puis appuyez sur « J'ai fini » : la partition de ce qui a été entendu s'affiche en dessous.</p>
-                    <button id="tr-listen" class="btn tr-listen-btn">
-                        <i class="fas fa-microphone"></i> Écouter au piano
-                        <small>Posez le téléphone près du piano</small>
-                    </button>
+                    <p class="tr-intro">Choisissez votre instrument, jouez votre morceau, puis appuyez sur « J'ai fini » : la partition de ce qui a été entendu s'affiche en dessous.</p>
+                    <div class="tr-listen-row">
+                        <button id="tr-listen" class="btn tr-listen-btn">
+                            <i class="fas fa-microphone"></i> Écouter au piano
+                            <small>Posez le téléphone près du piano</small>
+                        </button>
+                        <div class="tr-sax-box">
+                            <button id="tr-listen-sax" class="btn tr-listen-btn">
+                                <i class="fas fa-microphone"></i> Écouter au saxophone
+                                <small>Une note à la fois, à 1 ou 2 m du pavillon</small>
+                            </button>
+                            <label class="tr-sax-type">Partition pour
+                                <select id="tr-sax-type"></select>
+                            </label>
+                        </div>
+                    </div>
                     <div id="tr-rec-panel" class="tr-rec-panel" style="display:none;">
                         <span class="tr-rec-dot"></span>
                         <strong id="tr-rec-time">0:00</strong>
@@ -515,7 +526,8 @@
                         <summary><i class="fas fa-file-audio"></i> Ou partir d'un fichier audio (mp3, m4a, wav…)</summary>
                         <input type="file" id="tr-file" accept="audio/*">
                         <div class="tr-row">
-                            <button id="tr-file-go" class="btn" disabled>Écrire la partition de ce fichier</button>
+                            <button id="tr-file-go" class="btn" disabled>Partition piano</button>
+                            <button id="tr-file-go-sax" class="btn" disabled>Partition saxophone</button>
                         </div>
                     </details>
 
